@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Donut kitchen</title>
+<meta name="description" content="A gentle cooking game for little kids. Tap the stations and the chef puppy runs around making donuts for hungry animals. No timers and no way to lose.">
+<meta name="theme-color" content="#f2568c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Donuts">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#ffe2ae}
+body{font:16px/1.4 "Titan One","Arial Rounded MT Bold",system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+canvas:focus{outline:none}
+h1{position:absolute;margin:0;left:0;right:0;top:19%;text-align:center;font-weight:400;font-size:clamp(38px,9vw,84px);line-height:1;color:#fff;-webkit-text-stroke:.2em #b3245c;paint-order:stroke fill;pointer-events:none;transition:opacity .4s,transform .4s}
+.on h1{opacity:0;transform:translateY(-30px)}
+#snd{position:absolute;right:12px;top:12px;width:52px;height:52px;border:0;border-radius:50%;background:conic-gradient(#ffc83d var(--p,0%),#8c1746 0);padding:5px;cursor:pointer;touch-action:none}
+#snd span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#8c1746}
+#snd:focus-visible{outline:4px solid #fff}
+#snd svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#snd g{display:none}#snd[data-m='0'] .n,#snd[data-m='1'] .w,#snd[data-m='2'] .x{display:inline}
+#tip{position:absolute;right:72px;top:22px;padding:5px 12px;border-radius:16px;background:#8c1746;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+#tip.s{opacity:1}
+#say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){h1,#tip{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="application" aria-label="Donut kitchen game. Tap a station to send the chef there, or press any key to do the next step."></canvas>
+<h1>Donut kitchen</h1>
+<div id="tip">Hold to change sound</div>
+<button id="snd" data-m="0" aria-label="Sound"><span><svg viewBox="0 0 24 24"><g class="n"><path d="M9 17.500V5l10-2v12.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></g><g class="w"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></g><g class="x"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></g></svg></span></button>
+<div id="say" aria-live="polite"></div>
+<script>
+{
+// ---------- things to change ----------
+const MUSIC = .5, MUSIC_LOW = .16;            // music volume, and while the voice is talking
+const PER_SHIFT = 5;                        // donuts to serve before the party
+const FRY_MS = 2600;                        // how long a donut fries (it never burns)
+const HINT_MS = 4500;                       // quiet time before the next step is pointed out
+const COLOURS = [                           // frosting, shade, shine
+  {n:'Pink',      c:['#ff7eb6','#dd4a8b','#ffc4de']},
+  {n:'Blue',      c:['#4db4ff','#1f7fd1','#b5e0ff']},
+  {n:'Chocolate', c:['#7a4326','#532a14','#ab704b']},
+  {n:'Yellow',    c:['#ffd93b','#dfa400','#fff3ac']},
+  {n:'Green',     c:['#83d64a','#4c9c1b','#cdf5a8']},
+  {n:'Purple',    c:['#ab72f0','#7740c2','#dcc2ff']}
+];
+const SETS = [[0,1,2],[3,0,5],[4,2,1],[5,3,0],[1,4,3]];   // the three frostings out in each shift
+const FRIENDS = [
+  {n:'bear',  c:'#b56d3c', d:'#8c4f28', m:'#f2d3a8', i:'#e7a877', ear:'round'},
+  {n:'bunny', c:'#fbeef3', d:'#e3c5d2', m:'#ffffff', i:'#ff9dbd', ear:'long'},
+  {n:'cat',   c:'#f79a3a', d:'#d1731a', m:'#fff0d8', i:'#ffc6a0', ear:'point'},
+  {n:'pig',   c:'#ffa9c0', d:'#e57a98', m:'#ff8fae', i:'#ff7d9f', ear:'point'},
+  {n:'panda', c:'#ffffff', d:'#d5dde0', m:'#ffffff', i:'#2b2440', ear:'round', patch:1},
+  {n:'mouse', c:'#a9b3c4', d:'#7f8a9e', m:'#eef1f6', i:'#ffb3c6', ear:'big'}
+];
+// ---------------------------------------
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI*2, R = Math.random, clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+const lerp = (a,b,t) => a+(b-a)*t, out = t => 1-(1-t)**3;
+const spring = t => t>=1 ? 1 : 1-Math.cos(t*Math.PI*2.5)*(1-t)**2;
+const SPRINKLE = ['#ff4b3e','#ffd93b','#38c172','#fff','#3d8bff','#ff8fc0'];
+
+let W=0,H=0,S=100,serveY=0,tall=false,cs=1,br=40,sky=null;
+let now=0, last=0, phase='title', shift=0, served=0, spawned=0, titleT=0, tray=[];
+let guests=[], bits=[], later=[], pops=[];
+let hands=null, vat=null, lastAct=0, saidHint=0, waiting=false;
+const chef={x:0,y:0,at:null,go:null,next:null,walk:0,dir:1,no:0,hop:0,act:0};
+const after = (ms,fn) => later.push({t:now+ms,fn});
+const palette = () => SETS[shift%SETS.length];
+
+// ---------- stations ----------
+// The kitchen runs clockwise: dough, fryer, frosting, topping, then up to the animals.
+const ST = {
+  dough:{side:'L',row:0}, fryer:{side:'L',row:1},
+  f0:{side:'B',row:0}, f1:{side:'B',row:1}, f2:{side:'B',row:2},
+  sprinkles:{side:'R',row:1}, cherry:{side:'R',row:0}
+};
+for(const k in ST) Object.assign(ST[k],{id:k,x:0,y:0,sx:0,sy:0,bump:-9999});
+
+// ---------- sound ----------
+// mode 0: everything, 1: voice and kitchen sounds without music, 2: silent
+let ac=null, noise=null, mode=0, muted=false;
+try{ mode = +(localStorage.getItem('donuts-sound') ?? 0) || 0 }catch(e){}
+muted = mode===2;
+function wake(){
+  try{
+    if(!ac){
+      ac = new (window.AudioContext||window.webkitAudioContext)();
+      noise = ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);
+      const d = noise.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=R()*2-1;
+    }
+    if(ac.state!=='running') ac.resume().catch(()=>{});
+  }catch(e){}
+}
+function tone(f0,f1,len,vol,type='sine',wait=0,to=null){
+  if(muted||!ac) return;
+  const t=ac.currentTime+wait, o=ac.createOscillator(), v=ac.createGain();
+  o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+len);
+  v.gain.setValueAtTime(.0001,t); v.gain.exponentialRampToValueAtTime(vol,t+.008); v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(v).connect(to||ac.destination); o.start(t); o.stop(t+len+.02);
+}
+function hiss(freq,len,vol,wait=0,to=null){
+  if(muted||!ac) return;
+  const t=ac.currentTime+wait, s=ac.createBufferSource(), f=ac.createBiquadFilter(), v=ac.createGain();
+  s.buffer=noise; s.loop=true; f.type='bandpass'; f.frequency.value=freq; f.Q.value=.9;
+  v.gain.setValueAtTime(vol,t); v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  s.connect(f).connect(v).connect(to||ac.destination); s.start(t,R()); s.stop(t+len);
+}
+const sfx = {
+  step(){ tone(150,90,.06,.07) },
+  dough(){ tone(170,70,.16,.4); hiss(400,.1,.25); tone(420,840,.14,.14,'sine',.1) },
+  drop(){ tone(500,160,.2,.22); hiss(4200,2.4,.2,.08) },
+  ding(){ tone(1568,1568,.7,.2); tone(2093,2093,.9,.12,'sine',.09) },
+  grab(){ tone(420,900,.12,.2) },
+  squish(){ hiss(700,.22,.3); tone(260,520,.2,.16); tone(700,1050,.16,.1,'triangle',.14) },
+  shake(){ for(let i=0;i<4;i++) hiss(6000,.05,.22,i*.07) },
+  plop(){ tone(900,300,.12,.22); tone(700,1400,.14,.14,'triangle',.12) },
+  munch(){ hiss(900,.09,.35); hiss(1300,.08,.28,.12) },
+  no(){ tone(330,294,.12,.13,'triangle'); tone(262,247,.16,.13,'triangle',.13) },
+  hello(){ tone(520,780,.12,.12); tone(780,1040,.12,.1,'sine',.1) },
+  cheer(){ [523,659,784,1047].forEach((f,i)=>tone(f,f,.35,.16,'triangle',i*.11)) },
+  giggle(){ [620,760,640,800].forEach((f,i)=>tone(f,f*1.25,.09,.13,'sine',i*.1)) },
+  tap(){ tone(700,900,.07,.06) }
+};
+
+// The tune is played note by note, so it never has a loop click and speeds up a little when it gets busy.
+const _=null, TUNE=[[4,7,12,7,4,_,7,_],[9,_,7,4,0,_,_,_],[5,9,12,9,5,_,9,_],[7,_,11,7,2,_,_,_],[4,7,12,7,16,_,12,_],[9,_,12,9,4,_,_,_],[5,9,12,14,12,_,9,_],[7,11,14,11,12,_,_,_]];
+const CHORDS=[[0,4,7],[-3,0,4],[-7,-3,0],[-5,-1,2]];
+const hz = n => 523.25*2**(n/12);
+let tune=null;
+function playMusic(){
+  const want=mode===0&&phase!=='title'&&ac&&ac.state==='running'&&!document.hidden;
+  if(!want){ if(tune){ tune.v.gain.setTargetAtTime(0,ac.currentTime,.05); tune=null } return }
+  if(!tune){ const v=ac.createGain(); v.gain.value=0; v.connect(ac.destination); tune={v,i:0,t:ac.currentTime+.05}; duck(!!talking) }
+  if(tune.t<ac.currentTime-.3) tune.t=ac.currentTime+.05;
+  while(tune.t<ac.currentTime+.18){
+    const i=tune.i++, bar=(i>>3)%8, e=i%8, w=tune.t-ac.currentTime, n=TUNE[bar][e], ch=CHORDS[bar%4], v=tune.v;
+    if(n!==null) tone(hz(n),hz(n),.3,.13,'triangle',w,v);
+    if(e%4===0) tone(hz(ch[0]-24),hz(ch[0]-24),.26,.2,'triangle',w,v);
+    if(e%4===2) for(const c of ch) tone(hz(c-12),hz(c-12),.12,.05,'triangle',w,v);
+    if(e%2) hiss(7000,.035,.05,w,v);
+    tune.t+=60/(phase==='party'?150:112+8*guests.length)/2;
+  }
+}
+function duck(low){ if(tune) tune.v.gain.setTargetAtTime(low?MUSIC_LOW:MUSIC,ac.currentTime,low?.05:.3) }
+// Go quiet when the tab is hidden or the tablet is locked.
+document.addEventListener('visibilitychange',()=>{ if(!ac) return; if(document.hidden) ac.suspend().catch(()=>{}); else ac.resume().catch(()=>{}) });
+
+// Every spoken line is a recorded clip: 'Tap the dough!' plays voice/tap-the-dough.mp3.
+// A line with no clip (say, after changing the words) uses the device's own voice.
+const COUNT=['','One donut!','Two donuts!','Three donuts!','Four donuts!','Five donuts!'];
+const LINES=["Let's make donuts!",'With sprinkles!','With a cherry on top!','Tap the dough!','Put it in the fryer!','Sizzle, sizzle, sizzle!',"Ding! It's ready!",'Shake the sprinkles!','Put a cherry on top!','Yummy! Thank you!','You did it! Hooray!','More donuts!',...COUNT.slice(1),...COLOURS.flatMap(c=>[c.n+' donut, please!','Tap the '+c.n.toLowerCase()+' frosting!']),...FRIENDS.map(f=>'Give it to the '+f.n+'!')];
+const clips={}; let talking=null, lineup=[];
+const slug=t=>t.toLowerCase().replace(/'/g,'').replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');
+for(const t of LINES) (async()=>{
+  const r=await fetch(`voice/${slug(t)}.mp3`); if(!r.ok) throw r.status;
+  clips[t]=await new OfflineAudioContext(1,1,44100).decodeAudioData(await r.arrayBuffer());
+})().catch(()=>{});
+function hush(){
+  lineup=[];
+  if(talking){ const {s,v}=talking; talking=null; if(s){ const t=ac.currentTime; v.gain.setValueAtTime(1,t); v.gain.linearRampToValueAtTime(0,t+.04); s.stop(t+.05) } duck(false) }
+  try{ speechSynthesis.cancel() }catch(e){}
+}
+function say(...lines){ hush(); lineup=lines; speak() }                          // cut in
+function sayNext(...lines){ if(lineup.length<4) lineup.push(...lines); if(!talking) speak() }  // wait your turn
+function speak(){
+  const text=lineup.shift(); if(!text) return;
+  $('say').textContent=text;
+  if(muted){ lineup=[]; return }
+  const me={}, done=()=>{ if(talking!==me) return; talking=null; duck(false); speak() }; talking=me; duck(true);
+  if(ac&&clips[text]){
+    const s=me.s=ac.createBufferSource(), v=me.v=ac.createGain(); s.buffer=clips[text];
+    s.connect(v).connect(ac.destination); s.onended=done; s.start(); return;
+  }
+  try{ const u=new SpeechSynthesisUtterance(text); u.lang='en-US'; u.onend=u.onerror=done; speechSynthesis.speak(u) }catch(e){ done() }
+}
+
+// ---------- layout ----------
+function size(){
+  const d=Math.min(devicePixelRatio||1,2), was=W; W=innerWidth; H=innerHeight; tall=H>W*.95;
+  cv.width=W*d; cv.height=H*d; g.setTransform(d,0,0,d,0,0);
+  S=tall? Math.min(W/3.6,H/7.2) : Math.min(W/6.6,H/4.9);
+  serveY=tall? H*.36 : H*.4;
+  const bottom=H-S*.62, low=tall? bottom-S*1.42 : bottom-S*.06, high=tall? Math.max(serveY+S*.92,low-S*1.7) : serveY+S*.86;
+  for(const s of Object.values(ST)){
+    if(s.side==='B'){ s.x=W/2+(s.row-1)*(tall?Math.min(S*1.2,W*.32):S*1.22); s.y=bottom; s.sx=s.x; s.sy=s.y-S*.36 }
+    else{ const m=tall?S*.58:Math.max(S*.66,W*.5-S*3.3); s.x=s.side==='L'?m:W-m; s.y=s.row?low:high; s.sx=s.x+(s.side==='L'?1:-1)*S*.92; s.sy=s.y+S*.42 }
+  }
+  cs=Math.min(serveY*.6/294,W/(tall?2:3)/215); br=Math.min(serveY*.18,W/(tall?2:3)*.34);
+  sky=g.createLinearGradient(0,0,0,serveY); sky.addColorStop(0,'#5cc0f5'); sky.addColorStop(1,'#c9efff');
+  if(chef.at&&ST[chef.at]){ chef.x=ST[chef.at].sx; chef.y=ST[chef.at].sy }
+  else if(was){ chef.x*=W/was; chef.y=clamp(chef.y,serveY+S*.8,H-S) } else { chef.x=W/2; chef.y=serveY+S*1.5 }
+  if(phase==='title'){ chef.x=W/2-S*.55; chef.y=(serveY+bottom)/2+S*.55 }
+}
+const lanes = () => shift===0?1 : shift===1||tall?2 : 3;
+const laneX = (i,n) => tall&&n===2 ? W*(.27+.46*i) : W*(i+1)/(n+1);
+const headY = q => serveY-116*cs;
+const headTop = f => ({long:172,round:102,point:122,big:112})[f.ear]*cs;
+const bubY = q => Math.max(headY(q)-headTop(q.f)-br*1.02, br*1.02+(tall?14+clamp(W*.036,11,20)*2.6:4));   // clear of the donut tray
+
+// ---------- game ----------
+function start(){
+  phase='cook'; titleT=now||1; document.body.classList.add('on'); lastAct=now; chef.at=null;
+  sfx.cheer(); say("Let's make donuts!"); after(1300,fillLine);
+}
+function order(){
+  const n=spawned, taken=guests.map(q=>q.o?.c), free=palette().filter(c=>!taken.includes(c)&&c!==order.was);
+  const c=!shift? palette()[n%3] : free.length? free[R()*free.length|0] : palette().find(c=>!taken.includes(c))??palette()[0];
+  order.was=c;
+  const top= shift===0 ? [null,null,'sprinkles','cherry','sprinkles'][n%5] : ['sprinkles','cherry',null][R()*3|0];
+  return {c,top};
+}
+function fillLine(){
+  if(phase!=='cook') return;
+  const n=lanes();
+  for(let i=0;i<n;i++){
+    if(spawned>=PER_SHIFT||guests.some(q=>q.lane===i)) continue;
+    const q={f:FRIENDS[(shift*PER_SHIFT+spawned)%FRIENDS.length],lane:i,n,o:order(),st:'in',t:now+i*350,bite:0,no:0,ph:R()*TAU}; spawned++;
+    guests.push(q);
+    after(i*350+450,()=>{
+      q.st='wait'; lastAct=now; sfx.hello(); if(teaching()) saidHint=-1e5;
+      sayNext(COLOURS[q.o.c].n+' donut, please!',...(q.o.top?[q.o.top==='cherry'?'With a cherry on top!':'With sprinkles!']:[]));
+    });
+  }
+}
+const lineFor = () => guests.filter(q=>q.st==='wait');
+const pleases = (q,d) => d&&d.frost===q.o.c&&(!q.o.top||d[q.o.top]>0);
+
+// What a helpful grown-up would point at next: a station id, an animal, or nothing.
+function nextStep(){
+  const line=lineFor();
+  if(!hands) return vat? (vat.ready?'fryer':null) : line.length?'dough':null;
+  if(hands.raw) return vat&&!vat.ready?null:'fryer';
+  if(!line.length) return null;
+  const mine=line.find(q=>pleases(q,hands))||line.find(q=>q.o.c===hands.frost);
+  if(!mine) return 'f'+palette().indexOf(line[0].o.c);
+  return pleases(mine,hands)? mine : mine.o.top;
+}
+function hintLine(n){
+  if(!n) return '';
+  if(n.f) return 'Give it to the '+n.f.n+'!';
+  if(n[0]==='f'&&ST[n].side==='B') return 'Tap the '+COLOURS[palette()[+n[1]]].n.toLowerCase()+' frosting!';
+  return {dough:'Tap the dough!',fryer:vat?.ready?"Ding! It's ready!":'Put it in the fryer!',sprinkles:'Shake the sprinkles!',cherry:'Put a cherry on top!'}[n];
+}
+function hint(){ const l=hintLine(nextStep()); saidHint=now; if(l) say(l) }
+const teaching = () => shift===0&&served===0;
+function did(){                                   // a step worked
+  lastAct=now; chef.hop=now; saidHint=now;
+  if(teaching()) after(500,()=>{ if(!talking) hint() });
+}
+function nope(){                                  // a wrong step: a wiggle, then help
+  chef.no=now; sfx.no(); lastAct=now-HINT_MS;
+  if(now-saidHint>900) hint();
+}
+
+function visit(t){                                // t: a station id, an animal, or a floor spot
+  waiting=false;
+  if(chef.go===t) return;
+  if(!chef.go&&chef.at===t){ act(t); return }
+  if(chef.go&&!chef.go.floor) chef.next=t; else { chef.go=t; chef.next=null }
+}
+const spot = t => typeof t==='string'? {x:ST[t].sx,y:ST[t].sy} : t.f? {x:laneX(t.lane,t.n),y:serveY+S*.98} : t;
+function arrive(){
+  const t=chef.go; chef.go=null; chef.at=t.floor?null:t;
+  if(!t.floor) act(t);
+  if(chef.next){ const n=chef.next; chef.next=null; visit(n) }
+}
+function act(t){
+  chef.act=now;
+  if(t.f) return serve(t);
+  const s=ST[t]; s.bump=now;
+  if(t==='dough'){
+    if(hands) return nope();
+    hands={raw:1,frost:null,sprinkles:0,cherry:0,seed:R()*TAU,t:now}; sfx.dough(); puff(s.x,s.y,'#fff',8); return did();
+  }
+  if(t==='fryer'){
+    if(hands&&!hands.raw) return nope();
+    if(vat&&!vat.ready){ waiting=true; lastAct=now; if(!talking) sayNext('Sizzle, sizzle, sizzle!'); return }
+    if(!vat&&!hands) return nope();
+    const fried=vat?.d; vat=null;
+    if(hands){ vat={d:hands,t:now,ready:false}; hands=null; sfx.drop(); puff(s.x,s.y-S*.1,'#ffe9a8',10); if(teaching()) say('Sizzle, sizzle, sizzle!') }
+    if(fried){ hands=fried; hands.t=now; sfx.grab() }
+    return fried? did() : void (lastAct=now,chef.hop=now);
+  }
+  if(!hands||hands.raw) { if(t==='sprinkles') spray(s.x,s.y,5); return nope() }
+  if(s.side==='B'){
+    const c=palette()[s.row];
+    if(!lineFor().some(q=>q.o.c===c)) return nope();
+    if(hands.frost!==c){ hands.frost=c; hands.t=now; sfx.squish(); puff(chef.x,chef.y-S*.4,COLOURS[c].c[0],14); return did() }
+    return nope();
+  }
+  if(hands.frost===null) return nope();
+  if(t==='sprinkles'){ const first=!hands.sprinkles; hands.sprinkles=Math.min(70,hands.sprinkles+12); sfx.shake(); spray(chef.x,chef.y-S*.55,12); first? did() : (lastAct=now,chef.hop=now); return }
+  if(t==='cherry'){ if(hands.cherry) return nope(); hands.cherry=1; hands.t=now; sfx.plop(); puff(chef.x,chef.y-S*.5,'#ff3b4e',8); return did() }
+}
+function serve(q){
+  if(q.st!=='wait') return;
+  if(!hands){ q.no=0; sfx.giggle(); q.t=now; return hint() }
+  if(!pleases(q,hands)){ q.no=now; return nope() }
+  q.st='eat'; q.t=now; q.d=hands; hands=null; sfx.grab(); did(); hush();
+  [450,850,1250].forEach((ms,i)=>after(ms,()=>{ q.bite=i+1; q.chew=now; sfx.munch(); puff(laneX(q.lane,q.n),headY(q)+30*cs,'#e2a04f',6) }));
+  after(1450,()=>{
+    served++; tray.push({...q.d,t:now}); say('Yummy! Thank you!',COUNT[served]||''); sfx.cheer();
+    for(let i=0;i<7;i++) bits.push({x:laneX(q.lane,q.n)+(R()-.5)*120*cs,y:headY(q),vx:(R()-.5)*.06,vy:-.1-R()*.1,r:9+R()*9,c:'#ff3f74',t:now,life:1300,heart:1,g:0});
+  });
+  after(2500,()=>{ q.st='out'; q.t=now });
+  after(2950,()=>{ guests.splice(guests.indexOf(q),1); if(served>=PER_SHIFT){ if(!guests.length) party() } else fillLine() });
+}
+function party(){
+  phase='party'; chef.go=chef.next=null; waiting=false; const n=tall?2:3;
+  chef.go={x:W/2,y:(serveY+H)/2+S*.1,floor:1};
+  for(let i=0;i<n;i++) guests.push({f:FRIENDS[(shift*PER_SHIFT+i*2+1)%FRIENDS.length],lane:i,n,st:'party',t:now+i*120,bite:0,ph:i});
+  sfx.cheer(); confetti(); sayNext('You did it! Hooray!'); after(1300,()=>{ confetti(); sfx.cheer() }); after(2600,confetti);
+  after(6200,()=>{ for(const q of guests){ q.st='out'; q.t=now } });
+  after(6700,()=>{ guests=[]; tray=[]; served=0; spawned=0; shift++; phase='cook'; lastAct=now; say('More donuts!'); after(900,fillLine) });
+}
+function puff(x,y,c,n){ for(let j=0;j<(calm?3:n);j++){ const a=R()*TAU,v=(.05+R()*.16)*S/120; bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-.08,r:(3+R()*6)*S/120,c,t:now,life:480}) } }
+function spray(x,y,n){ for(let j=0;j<n;j++) bits.push({x:x+(R()-.5)*S*.5,y:y-S*.5,vx:(R()-.5)*.12,vy:.02+R()*.1,r:S*.04,c:SPRINKLE[j%6],t:now,life:560,sq:1}) }
+function confetti(){
+  if(calm) return;
+  for(let i=0;i<60;i++) bits.push({x:R()*W,y:-20-R()*H*.4,vx:(R()-.5)*.08,vy:.15+R()*.2,r:5+R()*6,c:SPRINKLE[i%6],t:now,life:3400,sq:1,g:.0001});
+}
+
+// ---------- input ----------
+function pick(x,y){
+  let best=null,bd=1e9; for(const s of Object.values(ST)){ const d=Math.hypot(s.x-x,s.y+S*.08-y); if(d<bd){ bd=d; best=s.id } }
+  if(bd<S*.6) return best;
+  if(y<serveY+S*.3){
+    let q=null,qd=1e9; for(const k of guests){ const d=Math.abs(laneX(k.lane,k.n)-x); if(d<qd){ qd=d; q=k } }
+    return q;
+  }
+  if(Math.hypot(chef.x-x,(chef.y-S*.65-y)*.8)<S*.55) return 'chef';
+  if(bd<S*.85) return best;
+  return {x:clamp(x,S*1.4,W-S*1.4),y:clamp(y+S*.3,serveY+S*.98,H-S*.98),floor:1};
+}
+function tap(x,y){
+  pops.push({x,y,t:now});
+  const t=pick(x,y);
+  if(phase==='party'){ sfx.giggle(); chef.hop=now; return spray(x,y+S*.5,10) }
+  if(!t) return sfx.tap();
+  if(t==='chef'){ if(chef.at==='sprinkles'&&!chef.go&&hands?.frost!=null) return act('sprinkles'); chef.hop=now; return sfx.giggle() }
+  if(t.f&&t.st!=='wait'){ sfx.giggle(); return }
+  sfx.tap(); visit(t);
+}
+let armed=false; const down=new Map();
+cv.addEventListener('pointerdown',e=>{ e.preventDefault(); wake(); if(phase==='title'){ armed=true; return } down.set(e.pointerId,[e.clientX,e.clientY]); tap(e.clientX,e.clientY) });
+// Dragging works too: letting go over another station or animal counts as tapping it.
+addEventListener('pointerup',e=>{
+  wake(); if(phase==='title'){ if(armed) start(); armed=false; return }
+  const p=down.get(e.pointerId); down.delete(e.pointerId);
+  if(p&&phase==='cook'&&Math.hypot(p[0]-e.clientX,p[1]-e.clientY)>S*.7){ const t=pick(e.clientX,e.clientY); if(t&&t!=='chef'&&!t.floor&&(!t.f||t.st==='wait')) visit(t) }
+});
+addEventListener('pointercancel',e=>{ down.delete(e.pointerId); if(phase==='title'&&armed) start(); armed=false });
+addEventListener('keydown',e=>{
+  if(e.target.id==='snd'||e.repeat||e.metaKey||e.ctrlKey||e.altKey||/^(Tab|Shift|Escape|F\d+)$/.test(e.key)) return;
+  e.preventDefault(); wake();
+  if(phase==='title') return start();
+  if(phase==='cook'&&!chef.go){ const n=nextStep(); if(n) visit(n); else sfx.giggle() }
+});
+for(const t of ['contextmenu','gesturestart','dblclick','selectstart']) document.addEventListener(t,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+
+// The sound button needs a hold, so small hands do not mute the game by accident.
+const sb=$('snd'); let hold=0, tipT=0;
+const MODES=['Music and voice on','Music off','All sound off'];
+const showMode=()=>{ sb.dataset.m=mode; sb.setAttribute('aria-label','Sound: '+MODES[mode]+'. Hold to change.') };
+function tip(text){ $('tip').textContent=text; $('tip').classList.add('s'); clearTimeout(tipT); tipT=setTimeout(()=>$('tip').classList.remove('s'),1600) }
+function flip(){
+  mode=(mode+1)%3; muted=mode===2; showMode(); tip(MODES[mode]);
+  try{ localStorage.setItem('donuts-sound',mode) }catch(e){}
+  if(muted) hush(); wake(); if(!muted) tone(600,900,.12,.15);
+}
+sb.addEventListener('pointerdown',()=>{ hold=performance.now() });
+for(const t of ['pointerup','pointerleave','pointercancel']) sb.addEventListener(t,()=>{ if(!hold) return; hold=0; sb.style.setProperty('--p','0%'); tip('Hold to change sound') });
+sb.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&!e.repeat){ e.preventDefault(); flip() } });
+showMode();
+
+// ---------- drawing ----------
+const ell=(x,y,a,b,c,rot=0)=>{ g.fillStyle=c; g.beginPath(); g.ellipse(x,y,Math.max(0,a),Math.max(0,b),rot,0,TAU); g.fill() };
+const box=(x,y,w,h,r,c)=>{ g.fillStyle=c; g.beginPath(); g.roundRect(x,y,w,h,r); g.fill() };
+const line=(c,w)=>{ g.strokeStyle=c; g.lineWidth=w; g.lineCap='round'; g.lineJoin='round' };
+function ring(rx,ry,ix,iy,dy,c,wave=0,seed=0){
+  g.fillStyle=c; g.beginPath();
+  if(wave) for(let i=0;i<=60;i++){ const a=i/60*TAU, k=1+wave*Math.sin(a*7+seed)+wave*.5*Math.sin(a*3+seed*2); g.lineTo(Math.cos(a)*rx*k,dy+Math.sin(a)*ry*k) }
+  else g.ellipse(0,dy,rx,ry,0,0,TAU);
+  g.closePath(); g.moveTo(ix,dy); g.ellipse(0,dy,ix,iy,0,0,TAU,true); g.fill('evenodd');
+}
+function donut(x,y,r,d,k=1){                      // k: how far through frying, 0 to 1
+  g.save(); g.translate(x,y); g.scale(r,r);
+  const raw=d.raw&&k<1, mix=(a,b)=>`rgb(${a.map((v,i)=>Math.round(lerp(v,b[i],raw?k:1)))})`;
+  const top=mix([255,241,208],[232,164,78]), side=mix([226,202,154],[184,112,38]);
+  ring(1,.9,.27,.2,.1,side); ring(.98,.87,.29,.23,0,top);
+  if(!raw){ line('rgba(255,226,160,.75)',.06); g.beginPath(); g.ellipse(0,.02,.95,.84,0,.15*Math.PI,.85*Math.PI); g.stroke() }
+  if(d.frost!=null){
+    const c=COLOURS[d.frost].c;
+    ring(.86,.75,.27,.2,.02,c[1],.04,d.seed); ring(.85,.74,.31,.25,-.06,c[0],.04,d.seed);
+    line(c[2],.09); g.beginPath(); g.ellipse(0,-.07,.64,.53,0,1.08*Math.PI,1.42*Math.PI); g.stroke();
+    line('#000',.1);
+    for(let i=0;i<d.sprinkles;i++){
+      const a=i*2.39996+d.seed, q=.43+.31*((i*.618+.13)%1), sx=Math.cos(a)*q, sy=-.06+Math.sin(a)*q*.86, b=i*1.7;
+      g.strokeStyle=SPRINKLE[(i+(i/6|0))%6]; g.beginPath(); g.moveTo(sx-Math.cos(b)*.055,sy-Math.sin(b)*.055); g.lineTo(sx+Math.cos(b)*.055,sy+Math.sin(b)*.055); g.stroke();
+    }
+  }
+  if(d.cherry){
+    ell(0,-.04,.42,.3,'#e8dccb'); ell(-.02,-.1,.4,.28,'#fffaf0'); ell(0,-.24,.28,.2,'#fff');
+    line('#5d8a24',.06); g.beginPath(); g.moveTo(.02,-.55); g.quadraticCurveTo(.08,-.85,.3,-.92); g.stroke();
+    ell(0,-.42,.25,.24,'#b3122a'); ell(-.02,-.45,.22,.21,'#f0283f'); ell(-.09,-.53,.06,.05,'#ffc0c6');
+  }
+  g.restore();
+}
+function smile(k,shut){
+  line('#3a2230',.1*k);
+  if(shut){ for(const s of [-1,1]){ g.beginPath(); g.arc(s*.27*k,.02,.1*k,Math.PI+.1,TAU-.1); g.stroke() } }
+  else for(const s of [-1,1]){ ell(s*.27*k,0,.11*k,.14*k,'#3a2230'); ell(s*.27*k-.03,-.05,.045*k,.045*k,'#fff') }
+  g.beginPath(); g.arc(0,.16*k,.17*k,.15*Math.PI,.85*Math.PI); g.stroke();
+}
+
+function backdrop(){
+  g.fillStyle=sky; g.fillRect(0,0,W,serveY);
+  const t=calm?0:now/1000, u=serveY/300;
+  for(const [x,y,s] of [[.12,.42,1],[.52,.3,.8],[.88,.5,1.1]]){ const cx=((x*W+t*5)%(W+160*u))-60*u, cy=y*serveY; for(const [a,b,r] of [[-34,4,20],[0,-6,28],[34,4,20]]) ell(cx+a*s*u,cy+b*s*u,r*s*u*1.1,r*s*u*.8,'rgba(255,255,255,.7)') }
+  ell(W*.2,serveY+20*u,W*.42,74*u,'#a5dd7a'); ell(W*.82,serveY+26*u,W*.46,100*u,'#8ed063');
+  // floor
+  const d=S*.56; g.fillStyle='#ffe8bf'; g.fillRect(0,serveY,W,H-serveY); g.fillStyle='#ffd894';
+  for(let r=0,y=serveY;y<H;y+=d,r++) for(let c=0,x=W/2-Math.ceil(W/2/d)*d;x<W;x+=d,c++) if((r+c)%2) g.fillRect(x,y,d+.5,d+.5);
+}
+function awning(){
+  const n=Math.max(8,Math.round(W/64)), w=W/n, h=clamp(serveY*.07,12,26);
+  for(let i=0;i<n;i++){ g.fillStyle=i%2?'#fff':'#f2568c'; g.fillRect(i*w,0,w+.5,h+1); g.beginPath(); g.arc((i+.5)*w,h,w/2,0,Math.PI); g.fill() }
+}
+function serveCounter(){
+  const h=S*.42; g.fillStyle='rgba(150,84,20,.2)'; g.fillRect(0,serveY+h,W,S*.09);
+  g.fillStyle='#f2568c'; g.fillRect(0,serveY,W,h); g.fillStyle='#d13a72'; g.fillRect(0,serveY+h-S*.07,W,S*.07);
+  const n=Math.max(6,Math.round(W/(S*.6))); for(let i=0;i<n;i++) ell((i+.5)*W/n,serveY+h*.56,S*.055,S*.055,'#ffc2d8');
+  box(-9,serveY-S*.09,W+18,S*.17,6,'#fffaf0'); g.fillStyle='#ecd9b8'; g.fillRect(0,serveY+S*.055,W,S*.03);
+}
+
+function guest(q){
+  const f=q.f, x=laneX(q.lane,q.n), t=now/1000+q.ph, a=clamp((now-q.t)/450,0,1);
+  if(now<q.t&&(q.st==='in'||q.st==='party')) return;
+  let up= q.st==='in'||q.st==='party' ? 1-spring(a) : q.st==='out' ? a*a : 0;
+  const dance=q.st==='party'&&!calm? -Math.abs(Math.sin(now/170+q.lane))*22 : 0;
+  g.save(); g.beginPath(); g.rect(0,-50,W,serveY+50); g.clip();
+  g.translate(x,headY(q)+up*330*cs); g.scale(cs,cs); g.translate(0,dance);
+  ell(4,146,112,100,f.d); ell(-3,150,106,100,f.c); ell(0,178,58,84,f.m);
+  g.translate(q.no&&now-q.no<500?Math.sin((now-q.no)/35)*8:0,calm?0:Math.sin(t*2)*3); g.rotate(q.st==='party'&&!calm?Math.sin(now/170)*.12:calm?0:Math.sin(t*1.3)*.03);
+  for(const s of [-1,1]){
+    if(f.ear==='round'){ ell(s*68,-66,33,33,f.patch?'#17122a':f.d); ell(s*68-3,-69,30,30,f.patch?f.i:f.c); if(!f.patch) ell(s*66,-66,17,17,f.i) }
+    if(f.ear==='big'){ ell(s*78,-58,46,48,f.d); ell(s*78-3,-61,43,45,f.c); ell(s*77,-58,27,29,f.i) }
+    if(f.ear==='long'){ const w=s*(.16+Math.sin(t*1.7+s)*.04); ell(s*40,-112,25,62,f.d,w); ell(s*40-3,-114,22,60,f.c,w); ell(s*40,-108,11,42,f.i,w) }
+    if(f.ear==='point') for(const [k,c] of [[1,f.d],[.9,f.c],[.52,f.i]]){ g.fillStyle=c; g.beginPath(); const x=s*56,y=-62; g.moveTo(x-s*36*k,y+10*k); g.lineTo(x+s*24*k,y-56*k); g.lineTo(x+s*32*k,y+30*k); g.fill() }
+  }
+  ell(0,0,102,90,f.d); ell(-4,-5,97,84,f.c); ell(-34,-46,34,16,'rgba(255,255,255,.18)',-.4);
+  if(f.patch) for(const s of [-1,1]) ell(s*38,-12,25,30,f.i,s*.4);
+  if(f.n==='cat'){ line(f.d,8); for(const x of [-20,0,20]){ g.beginPath(); g.moveTo(x,-80+Math.abs(x)*.2); g.lineTo(x*.8,-58); g.stroke() } }
+  if(f.n==='pig'){ ell(0,16,33,25,f.d); ell(0,13,32,24,f.m); for(const s of [-1,1]) ell(s*11,13,5,8,f.d) } else ell(0,26,48,36,f.m);
+  const mad=(now+q.ph*500)%3700<130, happy=q.st!=='wait'&&q.st!=='in', lx=clamp((chef.x-x)/200,-1,1)*5, ly=4;
+  for(const s of [-1,1]){
+    const x=s*37,y=-14; line(f.patch?'#fff':'#2b1a28',6);
+    if(mad||happy){ g.beginPath(); happy?g.arc(x,y+6,11,Math.PI*1.1,Math.PI*1.9):g.arc(x,y-4,11,.1*Math.PI,.9*Math.PI); g.stroke() }
+    else{ ell(x,y,15,17,'#fff'); ell(x+lx,y+ly,10,12,'#2b1a28'); ell(x+lx-3,y+ly-5,4,4,'#fff') }
+    ell(s*66,20,14,9,'rgba(255,90,110,.45)');
+  }
+  if(f.n!=='pig') ell(0,8,12,8,f.n==='bunny'||f.n==='mouse'?'#ff7da6':'#3a2230');
+  const ch=(now-q.chew)/420, my=f.n==='pig'?54:36, open=q.chew&&ch<1? 4+Math.abs(Math.sin(ch*Math.PI*3))*10 : (q.st==='eat'&&q.bite<3)||q.st==='party'?15:0;
+  if(open){ ell(0,my,18,open,'#7c1f33'); g.save(); g.beginPath(); g.ellipse(0,my,18,open,0,0,TAU); g.clip(); ell(0,my+open*.8,13,open*.6,'#ff7d8c'); g.restore() }
+  else { line('#3a2230',5); if(f.n==='pig'){ g.beginPath(); g.arc(0,40,16,.15*Math.PI,.85*Math.PI); g.stroke() } else for(const s of [-1,1]){ g.beginPath(); g.arc(s*10,25,10,.05*Math.PI,.95*Math.PI); g.stroke() } }
+  if(q.st==='eat'&&q.bite<3){ const k=out(clamp((now-q.t)/320,0,1)); donut(0,lerp(150,62,k),[56,44,30][q.bite],q.d) }
+  for(const s of [-1,1]){ const e=q.st==='eat'&&q.bite<3; ell(s*(e?50:78),e?74:118,24,20,f.patch?f.i:f.d); ell(s*(e?50:78)-2,(e?74:118)-3,22,18,f.patch?'#3b3352':f.c) }
+  g.restore();
+}
+function bubble(q){
+  if(q.st!=='wait'&&q.st!=='in') return;
+  const k=spring(clamp((now-q.t-250)/420,0,1)); if(now<q.t+250) return;
+  const x=laneX(q.lane,q.n), y=bubY(q), good=pleases(q,hands), p=good&&!calm?1+Math.sin(now/130)*.06:1;
+  g.save(); g.translate(x,y); g.scale(k*p,k*p);
+  ell(br*.42,br*1.08,br*.15,br*.13,'#fff');
+  if(good) ell(0,0,br*1.24,br*1.12,'#ffc83d');
+  ell(0,0,br*1.12,br,'#fff'); ell(br*.2,br*.86,br*.24,br*.18,'#fff');
+  donut(0,br*(q.o.top==='cherry'?.1:.02),br*.74,{frost:q.o.c,sprinkles:q.o.top==='sprinkles'?22:0,cherry:q.o.top==='cherry',seed:1});
+  g.restore();
+}
+
+function station(s){
+  const b=(now-s.bump)/420, q=b<1&&!calm? Math.sin(b*Math.PI*2)*(1-b)*.09:0, want=hintOn===s.id;
+  g.save(); g.translate(s.x,s.y); g.scale(S/100,S/100);
+  box(-50,-22,106,82,14,'rgba(150,84,20,.2)');
+  const front=s.side==='B'? COLOURS[palette()[s.row]].c : ['#2fb5ad','#1c8d88'];
+  box(-52,-10,104,66,12,front[1]); box(-52,-10,104,58,12,front[0]);
+  box(-54,-34,108,56,14,'#e5d3b2'); box(-54,-38,108,54,14,want?'#fff3b8':'#fffaf0');
+  g.translate(0,-6); g.scale(1+q,1-q); if(want&&!calm) g.translate(0,-Math.abs(Math.sin(now/200))*7);
+  ITEMS[s.side==='B'?'frost':s.id](s); g.restore();
+}
+const ITEMS={
+  dough(){
+    box(-40,-20,80,30,8,'#c98a4b'); box(-40,-23,80,29,8,'#e3a968');
+    ell(3,-10,31,15,'#cfae74'); ell(0,-22,30,23,'#f3dcae'); ell(-2,-25,27,20,'#fff1d0'); ell(-10,-34,9,5,'#fff');
+    g.save(); g.translate(0,-23); g.scale(17,17); smile(1.3); g.restore();
+  },
+  fryer(){
+    const t=now/1000; line('#8d97a8',7); for(const s of [-1,1]){ g.beginPath(); g.moveTo(s*40,-14); g.lineTo(s*52,-14); g.stroke() }
+    g.fillStyle='#8d97a8'; g.beginPath(); g.moveTo(-43,-20); g.lineTo(43,-20); g.lineTo(37,14); g.quadraticCurveTo(0,24,-37,14); g.fill();
+    g.fillStyle='#b9c2d0'; g.beginPath(); g.moveTo(-43,-20); g.lineTo(10,-20); g.lineTo(4,19); g.quadraticCurveTo(-24,19,-37,14); g.fill();
+    ell(0,-20,44,23,'#dfe5ee'); ell(0,-19,38,18.500,'#d98f16'); ell(0,-17,37,17,'#f7b733');
+    const hot=vat&&!vat.ready;
+    for(let i=0;i<(hot?11:4);i++){ const p=(t*(hot?1.6:.5)+i*.37)%1, a=i*2.4; ell(Math.cos(a)*27*(.5+.5*((i*.37)%1)),-18+Math.sin(a)*11,(hot?4:2.500)*p,(hot?3.200:2)*p,`rgba(255,244,196,${1-p})`) }
+    if(vat){
+      const k=clamp((now-vat.t)/FRY_MS,0,1), j=calm?0:vat.ready?-Math.abs(Math.sin(now/160))*8:Math.sin(now/60)*1.2, f=1-out(clamp((now-vat.t)/260,0,1));
+      donut(0,-22+j-f*30,27,vat.d,k);
+      if(hot){ line('rgba(255,255,255,.9)',9); g.beginPath(); g.arc(0,-64,14,0,TAU); g.stroke(); line('#ff8a1f',7); g.beginPath(); g.arc(0,-64,14,-Math.PI/2,-Math.PI/2+k*TAU); g.stroke() }
+    }
+    if(hot&&!calm) for(let i=0;i<3;i++){ const p=(t*.7+i/3)%1; ell(-26+i*26+Math.sin(p*6+i)*4,-34-p*30,6+p*6,5+p*5,`rgba(255,255,255,${.5*(1-p)})`) }
+  },
+  frost(s){
+    const c=COLOURS[palette()[s.row]].c;
+    ell(3,14,34,9,'#e5d3b2');
+    g.fillStyle='#cfe0ea'; g.beginPath(); g.moveTo(-42,-22); g.bezierCurveTo(-40,24,40,24,42,-22); g.fill();
+    g.fillStyle='#fff'; g.beginPath(); g.moveTo(-42,-22); g.bezierCurveTo(-40,20,16,24,24,-22); g.fill();
+    ell(0,-22,43,17,'#fff'); ell(0,-22,38,14,c[1]);
+    ell(0,-27,36,14,c[0]); ell(0,-37,25,12,c[0]); ell(1,-35,22,8,c[1]); ell(0,-39,22,10,c[0]); ell(2,-47,12,9,c[0]); ell(5,-54,5,6,c[0]);
+    ell(-11,-41,8,3.500,c[2],-.3);
+    g.save(); g.translate(0,-4); g.scale(19,19); smile(1.2); g.restore();
+  },
+  sprinkles(){
+    ell(3,14,26,8,'#e5d3b2'); const b=now-ST.sprinkles.bump; if(b<350&&!calm) g.rotate(Math.sin(b/28)*.16);
+    box(-25,-42,50,56,12,'#bfe6f7'); box(-25,-42,42,56,12,'#e3f6ff');
+    for(let i=0;i<34;i++){ const x=-19+(i%7)*6.300, y=-24+((i/7)|0)*7.500+(i%2)*2, a=i*1.9; line(SPRINKLE[i%6]==='#fff'?'#ff9a2f':SPRINKLE[i%6],3.400); g.beginPath(); g.moveTo(x-Math.cos(a)*2.200,y-Math.sin(a)*2.200); g.lineTo(x+Math.cos(a)*2.200,y+Math.sin(a)*2.200); g.stroke() }
+    g.fillStyle='#f2568c'; g.beginPath(); g.arc(0,-44,25,Math.PI,TAU); g.fill(); box(-28,-48,56,11,5,'#d13a72'); for(const x of [-10,0,10]) ell(x,-59+Math.abs(x)*.3,2.600,2.200,'#8c1746');
+  },
+  cherry(){
+    ell(3,14,34,8,'#e5d3b2');
+    for(const [x,y] of [[-17,-24],[17,-24],[0,-32]]){ line('#5d8a24',3.500); g.beginPath(); g.moveTo(x,y-10); g.quadraticCurveTo(x+2,y-28,x+13,y-32); g.stroke(); ell(x+1,y+1,17,17,'#b3122a'); ell(x-1,y-1,15,15,'#f0283f'); ell(x-6,y-7,4,3,'#ffc0c6') }
+    g.fillStyle='#e0b13a'; g.beginPath(); g.moveTo(-40,-16); g.bezierCurveTo(-36,22,36,22,40,-16); g.fill(); g.fillStyle='#ffd35c'; g.beginPath(); g.moveTo(-40,-16); g.bezierCurveTo(-36,20,14,22,22,-16); g.fill(); box(-42,-20,84,8,4,'#ffe39a');
+  }
+};
+
+function drawChef(){
+  const k=S*1.5/270, w=chef.walk, moving=!!chef.go, h=(now-chef.hop)/420, party=phase==='party';
+  const q=h<1&&!calm&&chef.hop? Math.sin(h*Math.PI*2)*(1-h)*.1:0, no=now-chef.no<450&&chef.no? Math.sin((now-chef.no)/32)*9:0;
+  const bob=moving? -Math.abs(Math.sin(w))*9 : party&&!calm? -Math.abs(Math.sin(now/170))*26 : calm?0:Math.sin(now/420)*2;
+  g.save(); g.translate(chef.x,chef.y); g.scale(k,k); ell(4,0,62,15,'rgba(150,84,20,.28)');
+  g.scale(1+q,1-q); g.rotate(moving?chef.dir*.05:party&&!calm?Math.sin(now/170)*.09:0);
+  for(const s of [-1,1]) ell(s*25,-6+(party?bob:0)-(moving?Math.max(0,Math.sin(w+(s>0?Math.PI:0)))*18:0),25,14,'#b06f35');
+  g.translate(0,bob);
+  // tail, jacket, apron
+  if(!hands||moving){ line('#b06f35',14); g.beginPath(); g.moveTo(-chef.dir*46,-40); g.quadraticCurveTo(-chef.dir*82,-52,-chef.dir*(80+Math.sin(now/90)*8),-82); g.stroke() }
+  ell(3,-58,60,56,'#d3dbe6'); ell(-2,-60,57,54,'#fff');
+  g.save(); g.beginPath(); g.ellipse(-2,-60,57,54,0,0,TAU); g.clip(); box(-34,-78,66,80,14,'#2f6fdc'); box(-34,-78,58,80,14,'#4387f2'); box(-18,-44,34,20,8,'#2f6fdc'); g.restore();
+  // head
+  g.save(); g.translate(no,-142+(moving?2:0)); g.rotate(no*.008+(calm?0:Math.sin(now/700)*.025));
+  ell(0,0,68,60,'#c58540'); ell(-3,-3,65,57,'#e3a55c');
+  for(const s of [-1,1]){ const f=moving?Math.sin(w*2)*.12:0; ell(s*62,8,20,42,'#7c4720',s*-.22+f); ell(s*62-2,5,17,38,'#985a2c',s*-.22+f) }
+  ell(0,22,35,26,'#fff0d8');
+  const lx=(moving?chef.dir*5:chef.at&&ST[chef.at]?.side==='L'?-5:chef.at&&ST[chef.at]?.side==='R'?5:0), ly=chef.at&&ST[chef.at]?.side==='B'?5:0, wink=now%3300<130, joy=party||(h<1.6&&chef.hop);
+  for(const s of [-1,1]){
+    line('#2b1a28',6); if(joy||wink){ g.beginPath(); joy?g.arc(s*27,-6,10,Math.PI*1.1,Math.PI*1.9):g.arc(s*27,-14,10,.1*Math.PI,.9*Math.PI); g.stroke() }
+    else{ ell(s*27,-10,12,14,'#fff'); ell(s*27+lx,-8+ly,8.500,10.500,'#2b1a28'); ell(s*27+lx-3,-12+ly,3.200,3.200,'#fff') }
+    ell(s*48,14,11,7,'rgba(255,90,110,.45)');
+  }
+  ell(0,10,12,8,'#3a2230');
+  if(joy){ g.fillStyle='#7c1f33'; g.beginPath(); g.arc(0,23,14,0,Math.PI); g.fill(); ell(0,34,8,5,'#ff7d8c') }
+  else{ line('#3a2230',5); for(const s of [-1,1]){ g.beginPath(); g.arc(s*9,21,9,.05*Math.PI,.95*Math.PI); g.stroke() } }
+  // hat
+  for(const [x,y,r] of [[-30,-84,28],[30,-84,28],[0,-98,34]]) ell(x+3,y+3,r,r*.92,'#cfd8e4');
+  for(const [x,y,r] of [[-30,-86,27],[29,-86,27],[0,-100,33]]) ell(x,y,r,r*.92,'#fff');
+  box(-42,-72,84,26,9,'#cfd8e4'); box(-42,-72,78,24,9,'#fff'); box(-42,-54,84,9,4,'#f2568c');
+  g.restore();
+  // scarf, arms and whatever is being carried
+  g.fillStyle='#f2568c'; g.beginPath(); g.moveTo(-30,-92); g.quadraticCurveTo(0,-76,30,-92); g.lineTo(0,-64); g.fill();
+  if(hands){
+    const p=spring(clamp((now-hands.t)/380,0,1)); donut(0,-54,50*(.75+.25*p),hands,hands.raw?0:1);
+    for(const s of [-1,1]){ line('#fff',22); g.beginPath(); g.moveTo(s*50,-78); g.lineTo(s*56,-62); g.stroke(); ell(s*50,-48,16,14,'#b06f35'); ell(s*50-2,-50,14,12,'#e3a55c') }
+  }else for(const s of [-1,1]){ const a=party? -60 : moving?Math.sin(w+(s>0?Math.PI:0))*14:0; line('#d3dbe6',24); g.beginPath(); g.moveTo(s*48,-78); g.lineTo(s*66,-50+a); g.stroke(); line('#fff',20); g.beginPath(); g.moveTo(s*48,-79); g.lineTo(s*65,-52+a); g.stroke(); ell(s*68,-42+a*1.2,15,14,'#e3a55c') }
+  g.restore();
+}
+function trayBox(){
+  const r=clamp((tall?W*.036:W*.0145),11,20), w=r*2.300, x0=12, y0=14, h=r*2.600;
+  box(x0,y0,w*PER_SHIFT+r,h,h/2,'#8c1746'); box(x0,y0,w*PER_SHIFT+r,h-3,h/2,'#fff');
+  for(let i=0;i<PER_SHIFT;i++){
+    const x=x0+r*.5+w*(i+.5), y=y0+h/2-1; g.save(); g.translate(x,y); g.scale(r,r); ring(.8,.72,.25,.2,0,'#f5dfe7'); g.restore();
+    if(tray[i]) donut(x,y,r*spring(clamp((now-tray[i].t)/600,0,1)),tray[i]);
+  }
+}
+function pointer(){
+  if(!hintOn) return; const t=(now%900)/900, q=hintOn.f? hintOn : null;
+  const x=q?laneX(q.lane,q.n):ST[hintOn].x, y=q?headY(q):ST[hintOn].y-S*.1, r=q?95*cs:S*.52;
+  line(`rgba(255,255,255,${1-t})`,8); g.beginPath(); g.arc(x,y,r*(1+t*.5),0,TAU); g.stroke();
+  const ay=(q?serveY+S*.44:y-S*(hintOn==='fryer'||hintOn==='cherry'||hintOn==='sprinkles'?.86:.8))+(calm?0:Math.sin(now/140)*S*.06), d=q?-1:1, a=S*.17;
+  g.save(); g.translate(x,ay); g.scale(1,d); line('#8c1746',S*.1); g.fillStyle='#ffc83d'; g.beginPath(); g.moveTo(0,a); g.lineTo(-a,0); g.lineTo(-a*.45,0); g.lineTo(-a*.45,-a); g.lineTo(a*.45,-a); g.lineTo(a*.45,0); g.lineTo(a,0); g.closePath(); g.stroke(); g.fill(); g.restore();
+}
+function title(){
+  const t=titleT?(now-titleT)/600:0; if(t>=1) return;
+  const x=W/2+S*.62, y=(serveY+H)/2-S*.12, r=S*.62*(1+t*1.5);
+  g.save(); g.globalAlpha=1-t; if(!titleT){ const p=(now%1100)/1100; line(`rgba(255,255,255,${1-p})`,10); g.beginPath(); g.arc(x,y,r*(1.05+p*.45),0,TAU); g.stroke() }
+  g.translate(x,y+(calm?0:-Math.abs(Math.sin(now/300))*S*.1)); g.rotate(t*2); donut(0,0,r,{frost:0,sprinkles:26,seed:1}); g.restore();
+}
+
+let hintOn=null, stepT=0;
+function update(dt){
+  for(const l of later.filter(l=>l.t<=now)){ later.splice(later.indexOf(l),1); l.fn() }
+  if(chef.go){
+    const p=spot(chef.go), dx=p.x-chef.x, dy=p.y-chef.y, d=Math.hypot(dx,dy), v=S*.0058*dt;
+    chef.at=null; if(Math.abs(dx)>4) chef.dir=Math.sign(dx);
+    chef.walk+=dt*.018; if(now-stepT>170){ stepT=now; sfx.step(); if(!calm) bits.push({x:chef.x,y:chef.y,vx:-chef.dir*.03,vy:-.02,r:S*.05,c:'rgba(255,255,255,.8)',t:now,life:320,g:0}) }
+    if(d<=v){ chef.x=p.x; chef.y=p.y; arrive() } else { chef.x+=dx/d*v; chef.y+=dy/d*v }
+  }
+  if(vat&&!vat.ready&&now-vat.t>=FRY_MS){
+    vat.ready=true; vat.d.raw=0; sfx.ding(); ST.fryer.bump=now; lastAct=now;
+    if(waiting&&chef.at==='fryer'){ waiting=false; act('fryer') } else if(phase==='cook'&&!talking){ say("Ding! It's ready!"); saidHint=now }
+  }
+  // Point at the next step: at once for the very first donut, later only after a quiet spell.
+  const idle=now-lastAct, n=phase==='cook'&&!chef.go? nextStep():null;
+  hintOn = n&&idle>(teaching()?600:HINT_MS)? n : null;
+  if(hintOn&&!talking&&now-saidHint>(teaching()?7000:9000)) hint();
+}
+function frame(ts){
+  const dt=Math.min(ts-last,50); last=ts; now+=dt;
+  if(H!==innerHeight||W!==innerWidth) size();
+  if(hold){ const p=(performance.now()-hold)/700; if(p>=1){ hold=0; flip(); sb.style.setProperty('--p','0%') } else sb.style.setProperty('--p',p*100+'%') }
+  update(dt); playMusic();
+
+  backdrop(); for(const q of guests) guest(q); awning(); for(const q of guests) bubble(q);
+  serveCounter();
+  const things=Object.values(ST).map(s=>[s.y+(s.side==='B'?S*.5:S*.3),()=>station(s)]); things.push([chef.y,drawChef]);
+  things.sort((a,b)=>a[0]-b[0]).forEach(q=>q[1]());
+  title(); pointer(); if(phase!=='title') trayBox();
+
+  pops=pops.filter(p=>now-p.t<380);
+  for(const p of pops){ const t=(now-p.t)/380; line(`rgba(255,255,255,${1-t})`,6*(1-t)+1); g.beginPath(); g.arc(p.x,p.y,14+t*34,0,TAU); g.stroke() }
+  bits=bits.filter(b=>now-b.t<b.life);
+  for(const b of bits){
+    b.vy+=(b.g??.0006)*dt; b.x+=b.vx*dt; b.y+=b.vy*dt; const k=1-(now-b.t)/b.life;
+    if(b.heart){ g.save(); g.translate(b.x,b.y); g.scale(b.r/10,b.r/10); g.globalAlpha=Math.min(1,k*2); g.fillStyle=b.c; g.beginPath(); g.moveTo(0,9); g.bezierCurveTo(-16,-3,-8,-13,0,-5); g.bezierCurveTo(8,-13,16,-3,0,9); g.fill(); g.restore() }
+    else if(b.sq){ g.save(); g.translate(b.x,b.y); g.rotate((now-b.t)/200+b.r); g.fillStyle=b.c; g.fillRect(-b.r,-b.r*.4,b.r*2,b.r*.8); g.restore() }
+    else ell(b.x,b.y,b.r*k,b.r*k,b.c);
+  }
+  requestAnimationFrame(frame);
+}
+size(); requestAnimationFrame(t=>{ last=t; frame(t) });
+}
+</script>
+</body>
+</html>

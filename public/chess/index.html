@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>My first chess</title>
+<meta name="description" content="A first chess game for little kids. Catch stars, play a little game, or play real chess.">
+<meta name="theme-color" content="#7d2a54">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My first chess">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--sky1:light-dark(#ffc4ad,#2a1838);--sky2:light-dark(#ffe6cf,#6b3560);--sun:light-dark(#fff6d8,#ffe9b8);--h1:light-dark(#f59aa0,#57305f);--h2:light-dark(#d9637f,#40234d);--h3:light-dark(#a93d68,#2c173a);--cloud:light-dark(#fff3ea,#7d4870);--ink:#4a1c3a;--btn:light-dark(#fff8f0,#f7e6e4);--lt:#fff0e2;--dk:#f0a3a0;--frame:#7d2a54}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{background:var(--sky2);color:var(--ink);font:700 15px/1.1 "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif;display:grid;grid-template-columns:auto 1fr auto;align-items:center;justify-items:center;padding:12px;gap:12px;--s:min(100vw - 264px,100vh - 28px)}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+nav{display:flex;flex-direction:column;gap:12px}
+nav button{width:104px;height:104px;border:0;border-radius:26px;background:var(--btn);color:var(--ink);font:inherit;padding:8px 4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;box-shadow:0 6px 0 #4a1c3a59;cursor:pointer;touch-action:none}
+nav button:active{transform:translateY(4px);box-shadow:0 2px 0 #4a1c3a59}
+nav button svg{width:60px;height:60px;flex:none}
+nav button[aria-pressed=true].m{background:#ffc82c;box-shadow:0 6px 0 #b97a00}
+#tools{gap:10px}#tools button{width:84px;height:80px;border-radius:22px;font-size:14px}#tools svg{width:40px;height:40px;fill:none;stroke:var(--frame);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+#wrap{position:relative;width:var(--s);height:var(--s);background:var(--frame);border-radius:calc(var(--s)*.045);padding:calc(var(--s)*.022);box-shadow:0 14px 0 #4a1c3a66}
+#board{position:relative;width:100%;height:100%;border-radius:calc(var(--s)*.025)}
+#sq{position:absolute;inset:0;display:grid;border-radius:inherit;overflow:hidden}
+#sq button{border:0;padding:0;border-radius:0;background:var(--lt);position:relative;touch-action:none;cursor:pointer}
+#sq button.d{background:var(--dk)}
+#sq button:focus-visible{outline:5px solid #4a6be0;outline-offset:-5px;z-index:1}
+#sq .sel{box-shadow:inset 0 0 0 100px #ffe26a}
+#sq .last{box-shadow:inset 0 0 0 100px #ffffff66}
+#sq .uh{box-shadow:inset 0 0 0 100px #e8344f99}
+#sq .go::after{content:"";position:absolute;inset:27%;border-radius:50%;background:#2f9e6e;border:max(3px,.5vmin) solid #fff;animation:pulse 1s infinite alternate ease-in-out}
+#sq .go.eat::after{inset:4%;background:none;border:max(5px,1.1vmin) solid #2f9e6e;box-shadow:0 0 0 max(2px,.4vmin) #fff,inset 0 0 0 max(2px,.4vmin) #fff}
+@keyframes pulse{to{transform:scale(1.18)}}
+#pcs{position:absolute;inset:0;pointer-events:none}
+.p{position:absolute;left:0;top:0;transition:transform .38s cubic-bezier(.4,1.35,.6,1)}
+.p svg{display:block;width:100%;height:100%;overflow:visible}
+.p.drag{transition:none;z-index:9}.p.drag svg{transform:scale(1.18) translateY(-6%)}
+.p.up{z-index:5}.p.up svg{animation:bob .5s infinite alternate ease-in-out}
+.p.no svg{animation:shake .4s}.p.hey svg{animation:shake .5s 2}.p.win svg{animation:jump .45s infinite alternate ease-out}
+.p.gone{opacity:0;transition:opacity .2s .16s}
+@keyframes bob{to{transform:translateY(-7%) scale(1.05)}}
+@keyframes shake{25%{transform:rotate(-9deg)}75%{transform:rotate(9deg)}}
+@keyframes jump{to{transform:translateY(-20%) scale(1.08)}}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+#end{position:absolute;inset:0;display:grid;place-items:center;z-index:12}
+#end button{border:0;border-radius:40px;background:#fff8f0;color:var(--ink);font:inherit;font-size:clamp(24px,5vmin,46px);padding:.6em 1em;box-shadow:0 10px 0 #4a1c3a80,0 0 0 8px #ffc82c;display:grid;justify-items:center;gap:.25em;cursor:pointer}
+#end svg{width:clamp(80px,18vmin,170px);height:clamp(80px,18vmin,170px)}
+#end small{background:#2f9e6e;color:#fff;border-radius:99px;padding:.35em 1em .25em;font-size:.6em}
+@media(max-aspect-ratio:1/1){body{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;--s:min(100vw - 20px,100vh - 230px);padding:10px}nav{flex-direction:row;gap:8px;justify-content:center;width:100%}nav button{flex:0 1 112px;height:92px}nav button svg{width:50px;height:50px}#tools{gap:6px}#tools button{flex:0 1 84px;height:70px;font-size:13px}#tools svg{width:32px;height:32px}}
+@media(min-aspect-ratio:1/1) and (max-height:520px){nav{gap:6px}nav button{height:29vh;width:92px}nav button svg{width:40px;height:40px}#tools{gap:4px}#tools button{height:17vh;font-size:0;padding:4px}#tools svg{width:26px;height:26px;margin:auto}}
+@media(prefers-reduced-motion:reduce){.p svg,#sq .go::after{animation:none!important}.p{transition-duration:.01s}}
+</style></head><body>
+<h1>My first chess</h1>
+<svg id="scene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky1)"/><stop offset="1" style="stop-color:var(--sky2)"/></linearGradient></defs><rect width="1200" height="800" fill="url(#sk)"/><circle cx="1040" cy="170" r="84" style="fill:var(--sun)"/><g style="fill:var(--cloud)"><path d="M40 210a40 40 0 0 1 62-34 56 56 0 0 1 104 8 36 36 0 0 1 30 62H66a36 36 0 0 1-26-36z"/><path d="M880 300a28 28 0 0 1 44-24 42 42 0 0 1 78 8 26 26 0 0 1 20 44H898a26 26 0 0 1-18-28z"/></g><path d="M0 520q200-150 430-40t430-20 340-10v350H0z" style="fill:var(--h1)"/><g style="fill:var(--h2)"><path d="M36 640V430h22v18h20v-18h24v18h20v-18h22v90h60V380l42-70 42 70v260z"/><path d="M1010 640V470l34-56 34 56v40h40v-60h16v14h16v-14h18v14h16v-14h16v190z"/></g><g style="fill:var(--sky2)"><path d="M78 520a12 12 0 0 1 24 0v26H78zM234 430a12 12 0 0 1 24 0v28h-24zM1033 510a11 11 0 0 1 22 0v26h-22z"/></g><path d="M0 660q260-110 560-20t640-50v210H0z" style="fill:var(--h2)"/><path d="M0 740q300-80 640-20t560-30v110H0z" style="fill:var(--h3)"/></svg>
+<nav id="modes" aria-label="Games"></nav>
+<div id="wrap"><div id="board"><div id="sq"></div><div id="pcs" aria-hidden="true"></div></div><div id="end" hidden></div></div>
+<nav id="tools" aria-label="Tools">
+<button id="again"><svg viewBox="0 0 40 40"><path d="M32 13A14 14 0 1 0 34 22M33 5v9h-9"/></svg>New</button>
+<button id="undo"><svg viewBox="0 0 40 40"><path d="M14 8L6 16l8 8M7 16h16a9 9 0 0 1 0 18h-7"/></svg>Undo</button>
+<button id="foe" aria-pressed="false"><svg viewBox="0 0 40 40"><g class="bot"><rect x="7" y="13" width="26" height="20" rx="6"/><path d="M20 13V6M15 21v2M25 21v2M15 28h10"/></g><g class="pal" hidden><circle cx="13" cy="13" r="6"/><circle cx="28" cy="16" r="5"/><path d="M3 34q0-12 10-12t10 12M25 26q12-2 12 8"/></g></svg><span>Robot</span></button>
+<button id="sound" aria-pressed="true"><svg viewBox="0 0 40 40"><path d="M6 16v8h6l9 7V9l-9 7z"/><path class="on" d="M27 15q4 5 0 10M31 10q8 10 0 20"/><path class="off" hidden d="M27 16l8 8M35 16l-8 8"/></svg>Sound</button>
+<button id="full"><svg viewBox="0 0 40 40"><path d="M6 14V6h8M26 6h8v8M34 26v8h-8M14 34H6v-8"/></svg>Big</button>
+</nav>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script id="engine">
+/* ---------- rules: works on any square board. b = squares, row 0 at the top; 'w' (yellow) plays up the board ---------- */
+let nextId=1;
+const man=(t,c)=>({t,c,id:nextId++});
+const other=c=>c==='w'?'b':'w';
+function setup(n,back,real){
+  const b=Array(n*n).fill(null);
+  [...back].forEach((t,i)=>{b[i]=man(t,'b');b[n+i]=man('p','b');b[n*(n-2)+i]=man('p','w');b[n*(n-1)+i]=man(t,'w')});
+  return{n,b,real,turn:'w',ep:-1};
+}
+const STRAIGHT=[[0,1],[1,0],[0,-1],[-1,0]],SLANT=[[1,1],[1,-1],[-1,1],[-1,-1]],HOPS=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+function reach(s,i){ // where a piece could go, before thinking about check
+  const {n,b}=s,p=b[i],r=i/n|0,c=i%n,out=[],on=(y,x)=>y>=0&&x>=0&&y<n&&x<n,add=(t,x)=>out.push({f:i,t,...x});
+  if(!p||p.c==='s')return out;
+  if(p.t==='p'){
+    const d=p.c==='w'?-1:1,home=p.c==='w'?n-2:1;
+    if(on(r+d,c)&&!b[(r+d)*n+c]){add((r+d)*n+c);if(n===8&&r===home&&!b[(r+2*d)*n+c])add((r+2*d)*n+c,{ep:(r+d)*n+c})}
+    for(const x of [c-1,c+1])if(on(r+d,x)){const t=(r+d)*n+x,q=b[t];if(q&&q.c!==p.c)add(t,{cap:t});else if(!q&&t===s.ep&&b[r*n+x]?.c===other(p.c))add(t,{cap:r*n+x})}
+    return out;
+  }
+  const slide=p.t==='r'||p.t==='b'||p.t==='q',dirs=p.t==='n'?HOPS:p.t==='r'?STRAIGHT:p.t==='b'?SLANT:[...STRAIGHT,...SLANT];
+  for(const [dy,dx] of dirs){let y=r+dy,x=c+dx;while(on(y,x)){const t=y*n+x,q=b[t];if(!q)add(t);else{if(q.c!==p.c)add(t,{cap:t});break}if(!slide)break;y+=dy;x+=dx}}
+  if(p.t==='k'&&s.real&&!p.m)for(const [rc,step] of [[0,-1],[n-1,1]]){const q=b[r*n+rc];if(!q||q.t!=='r'||q.c!==p.c||q.m)continue;let ok=true;for(let x=c+step;x!==rc;x+=step)if(b[r*n+x])ok=false;if(ok)add(i+2*step,{rook:[r*n+rc,i+step]})}
+  return out;
+}
+function play(s,m){
+  const b=s.b.slice(),p={...b[m.f],m:1},last=(m.t/s.n|0)===(p.c==='w'?0:s.n-1);
+  if(m.cap!==undefined)b[m.cap]=null;b[m.f]=null;if(p.t==='p'&&last)p.t='q';b[m.t]=p;
+  if(m.rook){b[m.rook[1]]={...b[m.rook[0]],m:1};b[m.rook[0]]=null}
+  return{...s,b,turn:s.solo?'w':other(s.turn),ep:m.ep??-1};
+}
+const kingAt=(s,c)=>s.b.findIndex(p=>p&&p.t==='k'&&p.c===c);
+function hit(s,i,by){for(let j=0;j<s.b.length;j++)if(s.b[j]?.c===by&&reach(s,j).some(m=>m.cap===i))return true;return false}
+const inCheck=(s,c)=>{const k=kingAt(s,c);return k>=0&&hit(s,k,other(c))};
+function moves(s,i){
+  const p=s.b[i];if(!p||p.c!==s.turn)return[];
+  const all=reach(s,i);if(!s.real)return all;
+  return all.filter(m=>{
+    if(m.rook){if(inCheck(s,p.c))return false;const b=s.b.slice();b[m.rook[1]]=b[i];b[i]=null;if(inCheck({...s,b},p.c))return false}
+    return!inCheck(play(s,m),p.c)});
+}
+const allMoves=s=>s.b.flatMap((p,i)=>moves(s,i));
+const stuck=s=>!s.b.some((p,i)=>moves(s,i).length);
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,rnd=a=>a[Math.random()*a.length|0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- the characters ---------- */
+const TEAM={w:['#ffc82c','#b97a00','#ffe48a'],b:['#5273ea','#27398f','#93a9ff']};
+const NAME={p:'pawn',r:'rook',n:'knight',b:'bishop',q:'queen',k:'king'};
+const TALK={p:'Pawn! One little step.',r:'Rook! I go straight.',n:'Knight! I jump!',b:'Bishop! I go corner to corner.',q:'Queen! I go anywhere!',k:'King! Just one step.'};
+const face=(x,y,k=1)=>`<g transform="translate(${x} ${y}) scale(${k})"><g fill="#fff"><ellipse cx="-9" rx="6.500" ry="7.500"/><ellipse cx="9" rx="6.500" ry="7.500"/></g><g fill="#3a1830"><circle cx="-8" cy="1" r="4"/><circle cx="8" cy="1" r="4"/></g><g fill="#fff"><circle cx="-6.500" cy="-1" r="1.400"/><circle cx="9.500" cy="-1" r="1.400"/></g><path d="M-6 10q6 7 12 0" fill="none" stroke="#3a1830" stroke-width="2.800" stroke-linecap="round"/><g fill="#ff6f7d" opacity=".55"><circle cx="-16" cy="8" r="3.500"/><circle cx="16" cy="8" r="3.500"/></g></g>`;
+function art(t,c){
+  if(t==='*')return `<svg viewBox="0 0 100 100"><path d="M50 12l11 24 26 3-19 18 5 26-23-13-23 13 5-26-19-18 26-3z" fill="#ffd21f" stroke="#c98500" stroke-width="4" stroke-linejoin="round"/>${face(50,50,.8)}</svg>`;
+  const [m,d,l]=TEAM[c],foot=`<ellipse cx="50" cy="92" rx="35" ry="5" fill="#4a1c3a" opacity=".28"/>`,base=`<rect x="20" y="78" width="60" height="13" rx="6.500" fill="${m}"/>`;
+  const S={
+    p:`<path d="M36 80q8-12 6-24h16q-2 12 6 24z" fill="${m}"/>${base}<circle cx="50" cy="44" r="22" fill="${m}"/>`,
+    r:`<path d="M24 16h13v10h7V16h12v10h7V16h13v25l-7 6 4 33H27l4-33-7-6z" fill="${m}"/>${base}`,
+    n:`<path d="M72 30q14 8 11 30-1 12-9 20H58z" fill="${d}"/><path d="M30 80q0-14 12-24l-15 4q-10 2-13-7-1-6 5-10l17-14 2-17 12 10q26 2 27 30 0 17-7 28z" fill="${m}"/>${base}`,
+    b:`<path d="M35 80q8-9 7-20h16q-1 11 7 20z" fill="${m}"/>${base}<circle cx="50" cy="11" r="6" fill="${l}"/><path d="M50 14q26 18 24 36a24 19 0 0 1-48 0q-2-18 24-36z" fill="${m}"/>`,
+    q:`<path d="M33 80q7-10 4-20h26q-3 10 4 20z" fill="${m}"/>${base}<path d="M22 16l12 14 16-20 16 20 12-14-5 38a23 18 0 0 1-46 0z" fill="${m}"/><g fill="#ff5d8f"><circle cx="22" cy="15" r="5"/><circle cx="50" cy="9" r="5.500"/><circle cx="78" cy="15" r="5"/></g>`,
+    k:`<path d="M32 80q7-10 4-20h28q-3 10 4 20z" fill="${m}"/>${base}<path d="M50 3v16M43 9h14" stroke-width="6"/><path d="M22 28q14-14 28-6 14-8 28 6l-5 27a23 17 0 0 1-46 0z" fill="${m}"/>`}[t];
+  const F={p:face(50,42),r:face(50,51),n:`<g><ellipse cx="44" cy="37" rx="6.500" ry="7.500" fill="#fff"/><circle cx="43" cy="38" r="4" fill="#3a1830"/><circle cx="44.500" cy="36" r="1.400" fill="#fff"/><circle cx="21" cy="48" r="2.200" fill="#3a1830"/><path d="M22 57q6 2 11-2" fill="none" stroke="#3a1830" stroke-width="2.800" stroke-linecap="round"/><circle cx="50" cy="49" r="4" fill="#ff6f7d" opacity=".55"/></g>`,b:face(50,48),q:face(50,46),k:face(50,43)+`<path d="M36 57q7-5 14 0 7-5 14 0-3 9-14 5-11 4-14-5z" fill="#fff"/>`}[t];
+  const shine={p:'M35 36q3-8 10-10',r:'M31 22v12',n:'M50 27q10 2 13 12',b:'M34 42q3-9 11-16',q:'M31 32l3 14',k:'M29 32q6-5 12-5'}[t];
+  return `<svg viewBox="0 0 100 100">${foot}<g stroke="${d}" stroke-width="3.500" stroke-linejoin="round" stroke-linecap="round">${S}</g><path d="${shine}" fill="none" stroke="${l}" stroke-width="5" stroke-linecap="round"/>${F}</svg>`;
+}
+$('modes').innerHTML=[['stars','Catch stars',art('*')],['mini','Little chess',art('k','b')],['real','Real chess',`<svg viewBox="0 0 80 80"><rect width="80" height="80" rx="12" fill="#7d2a54"/>${[...Array(16)].map((_,i)=>`<rect x="${8+i%4*16}" y="${8+(i>>2)*16}" width="16" height="16" fill="${(i+(i>>2))%2?'#f0a3a0':'#fff0e2'}"/>`).join('')}<circle cx="32" cy="48" r="12" fill="#ffc82c" stroke="#b97a00" stroke-width="3"/><circle cx="56" cy="24" r="12" fill="#5273ea" stroke="#27398f" stroke-width="3"/></svg>`]].map(([k,n,a])=>`<button class="m" id="m-${k}" data-m="${k}" aria-pressed="false">${a}${n}</button>`).join('');
+
+/* ---------- sound and voice ---------- */
+let loud=true,ac=null,awake=false,pend='',pendAt=0;
+function wake(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{})}catch{}}
+function tone(a,z,d,v=.18,at=0,type='sine'){if(!loud||!ac||ac.state!=='running')return;const t=ac.currentTime+at,o=ac.createOscillator(),q=ac.createGain();o.type=type;o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(z,t+d);q.gain.setValueAtTime(.0001,t);q.gain.exponentialRampToValueAtTime(v,t+.015);q.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(q).connect(ac.destination);o.start(t);o.stop(t+d+.02)}
+const tune=()=>[523,659,784,1047].forEach((f,i)=>tone(f,f,.24,.14,i*.11,'triangle'));
+/* Recorded voice: voice.mp3 holds every line; VOICE says where each one starts and how long it lasts, in seconds. */
+const VOICE=/*VOICE*/{"A new queen!": [0.2, 1.44], "Bishop!": [1.94, 0.88], "Bishop! I go corner to corner.": [3.12, 2.77], "Blue wins!": [6.19, 1.33], "Catch the blue king!": [7.82, 1.56], "Catch the stars!": [9.68, 1.36], "Check!": [11.34, 0.67], "Checkmate!": [12.31, 0.92], "Good move!": [13.53, 1.22], "Got it!": [15.05, 0.85], "Got one!": [16.2, 1.05], "Hooray! All the stars!": [17.55, 2.46], "It is a tie!": [20.31, 1.27], "King!": [21.88, 0.78], "King! Just one step.": [22.96, 2.3], "Knight!": [25.56, 0.78], "Knight! I jump!": [26.64, 1.85], "Look out for your king!": [28.79, 1.73], "Look out, blue king!": [30.82, 1.92], "Look out, yellow king!": [33.04, 1.84], "Nice!": [35.18, 0.94], "Pawn!": [36.42, 0.76], "Pawn! One little step.": [37.48, 2.26], "Play with a friend!": [40.04, 1.2], "Play with the robot!": [41.54, 1.32], "Queen!": [43.16, 0.87], "Queen! I go anywhere!": [44.33, 2.38], "Real chess! You are yellow.": [47.01, 2.77], "Robot took your bishop.": [50.08, 1.89], "Robot took your knight.": [52.27, 1.95], "Robot took your pawn.": [54.52, 2.04], "Robot took your queen.": [56.86, 2.03], "Robot took your rook.": [59.19, 1.96], "Robot wins!": [61.45, 1.52], "Rook!": [63.27, 0.74], "Rook! I go straight.": [64.31, 1.9], "Star!": [66.51, 0.88], "Wow! Great job!": [67.69, 2.05], "Yellow wins!": [70.04, 1.41], "You can catch the king soon!": [71.75, 1.82], "You caught the king!": [73.87, 1.46], "You did it!": [75.63, 1.25], "You win!": [77.18, 1.18], "Your pawn is a queen now!": [78.66, 2.04], "Yum!": [81.0, 0.98]}/*END*/;
+const LINES=Object.keys(VOICE).sort((a,b)=>b.length-a.length);let clip=null,playing=[],turn=0;
+const file=fetch('voice.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()});file.catch(()=>{});
+const loadVoice=()=>clip??=file.then(d=>ac.decodeAudioData(d.slice(0)));
+function hushVoice(){turn++;for(const n of playing)try{n.stop()}catch{}playing=[];try{window.speechSynthesis?.cancel()}catch{}}
+function partsOf(s){const out=[];for(let rest=s.trim();rest;){const k=LINES.find(k=>rest.toLowerCase().startsWith(k.toLowerCase()));if(!k)return null;out.push(k);rest=rest.slice(k.length).trim()}return out}
+function plainVoice(s){try{const u=new SpeechSynthesisUtterance(s);u.lang='en-US';u.rate=.88;u.pitch=1.25;speechSynthesis.speak(u)}catch{}}
+async function say(s){
+  if(!loud)return;if(!awake){pend=s;pendAt=performance.now();return}
+  hushVoice();const mine=turn,asked=performance.now(),parts=partsOf(s);
+  try{
+    if(!ac||!parts)throw 0;const buf=await loadVoice();if(mine!==turn||performance.now()-asked>2000)return;
+    let at=ac.currentTime+.03;for(const k of parts){const [from,len]=VOICE[k],n=ac.createBufferSource();n.buffer=buf;n.connect(ac.destination);n.start(at,from,len);playing.push(n);at+=len+.12}
+  }catch{if(mine===turn)plainVoice(s)} // no recording: use the browser's own voice
+}
+
+/* ---------- confetti ---------- */
+const fx=$('fx'),g=fx.getContext('2d');let bits=[],raf=0,lastT=0;
+function burst(x,y,cols,n){if(calm)return;for(let i=0;i<n;i++){const a=Math.random()*6.3,v=120+Math.random()*460;bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-220,r:4+Math.random()*8,c:rnd(cols),t:.6+Math.random()*.8})}if(!raf){lastT=0;raf=requestAnimationFrame(fly)}}
+function fly(t){const dt=Math.min(.04,lastT?(t-lastT)/1000:.016);lastT=t;if(fx.width!==innerWidth||fx.height!==innerHeight){fx.width=innerWidth;fx.height=innerHeight}g.clearRect(0,0,fx.width,fx.height);for(const o of bits){o.vy+=900*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;o.t-=dt;g.fillStyle=o.c;g.beginPath();g.arc(o.x,o.y,o.r*Math.min(1,Math.max(0,o.t)*3),0,7);g.fill()}bits=bits.filter(o=>o.t>0);raf=bits.length?requestAnimationFrame(fly):0}
+const PARTY=['#ffc82c','#5273ea','#ff5d8f','#2f9e6e','#fff'];
+const party=()=>{for(let i=0;i<6;i++)setTimeout(()=>burst(innerWidth*(.2+Math.random()*.6),innerHeight*(.2+Math.random()*.4),PARTY,16),i*180)};
+
+/* ---------- game ---------- */
+let mode='stars',two=false,s=null,past=[],sel=-1,can=[],busy=false,over=false,last=null,level=0,run=0,idleAt=0;
+const els=new Map(),ORDER=['r','b','q','k','n','p'];
+function starBoard(t){
+  const n=5,b=Array(25).fill(null),st={n,b,real:false,solo:true,turn:'w',ep:-1};
+  if(t==='p'){const left=Math.random()<.5,c=left?0:4,d=left?1:-1;b[20+c]=man('p','w');for(const i of [15+c+d,10+c+2*d,20+c+2*d])b[i]=man('*','s');return st} // the last star needs the pawn to become a queen
+  let at=t==='n'?rnd([20,22,24,12]):20+(Math.random()*5|0);const home=at,used=new Set([at]);b[at]=man(t,'w');
+  for(let k=0;k<40&&used.size<4;k++){const bare=Array(25).fill(null);bare[at]=b[home];const o=reach({...st,b:bare},at).map(m=>m.t).filter(x=>!used.has(x));if(!o.length)break;at=rnd(o);used.add(at)}
+  for(const i of used)if(i!==home)b[i]=man('*','s');
+  return st;
+}
+function fresh(quiet){
+  run++;past=[];sel=-1;can=[];busy=over=false;last=null;$('end').hidden=true;drag=null;
+  s=mode==='stars'?starBoard(ORDER[level%6]):mode==='mini'?setup(6,'rbqknr',false):setup(8,'rnbqkbnr',true);
+  build();if(!quiet)say(mode==='stars'?`Catch the stars! ${TALK[ORDER[level%6]]}`:mode==='mini'?'Catch the blue king!':'Real chess! You are yellow.');
+}
+function build(){
+  const {n}=s;$('sq').style.gridTemplate=`repeat(${n},1fr)/repeat(${n},1fr)`;
+  $('sq').innerHTML=s.b.map((_,i)=>`<button data-i="${i}" class="${((i/n|0)+i%n)%2?'d':''}"></button>`).join('');
+  $('pcs').textContent='';els.clear();
+  for(const b of document.querySelectorAll('.m'))b.setAttribute('aria-pressed',b.dataset.m===mode);
+  $('foe').hidden=mode==='stars';$('foe').setAttribute('aria-pressed',two);$('foe').querySelector('.bot').toggleAttribute('hidden',two);$('foe').querySelector('.pal').toggleAttribute('hidden',!two);$('foe').querySelector('span').textContent=two?'Friend':'Robot';
+  draw();
+}
+const put=(e,i)=>e.style.transform=`translate(${i%s.n*100}%,${(i/s.n|0)*100}%)`;
+function draw(){
+  const {n,b}=s,seen=new Set(),uh=s.solo||over?-1:[kingAt(s,'w'),kingAt(s,'b')].find(k=>k>=0&&hit(s,k,other(b[k].c)))??-1;
+  b.forEach((p,i)=>{if(!p)return;seen.add(p.id);let e=els.get(p.id);
+    if(!e){e=document.createElement('div');e.className='p';e.style.width=e.style.height=100/n+'%';$('pcs').append(e);els.set(p.id,e)}
+    if(e.dataset.t!==p.t){e.dataset.t=p.t;e.innerHTML=art(p.t,p.c)}
+    e.classList.toggle('up',i===sel);if(!(drag&&drag.from===i&&drag.moved))put(e,i)});
+  for(const [id,e] of els)if(!seen.has(id)){els.delete(id);e.classList.add('gone');setTimeout(()=>e.remove(),420)}
+  [...$('sq').children].forEach((q,i)=>{const p=b[i],m=can.find(m=>m.t===i);q.classList.toggle('sel',i===sel);q.classList.toggle('go',!!m);q.classList.toggle('eat',!!m&&m.cap!==undefined);q.classList.toggle('last',!!last&&i!==sel&&(i===last.f||i===last.t));q.classList.toggle('uh',i===uh&&i!==sel);
+    q.setAttribute('aria-label',`Row ${n-(i/n|0)}, column ${i%n+1}${p?', '+(p.t==='*'?'star':(p.c==='w'?'yellow ':'blue ')+NAME[p.t]):''}${m?', can go here':''}`)});
+  idleAt=performance.now();
+}
+const mine=i=>s.b[i]&&s.b[i].c===s.turn&&!busy&&!over;
+function pick(i){const again=i===sel;sel=i;can=moves(s,i);draw();if(!again){say(TALK[s.b[i].t]);tone(420,620,.12,.14)}if(!can.length)nudge(i,'no')}
+function nudge(i,k){const e=els.get(s.b[i]?.id);if(!e)return;e.classList.remove(k);void e.offsetWidth;e.classList.add(k);setTimeout(()=>e.classList.remove(k),1000)}
+const mid=i=>{const r=$('board').getBoundingClientRect(),c=r.width/s.n;return[r.left+(i%s.n+.5)*c,r.top+((i/s.n|0)+.5)*c]};
+
+async function go(m){
+  const me=run,p=s.b[m.f],ate=m.cap!==undefined?s.b[m.cap]:null,[x,y]=mid(m.cap??m.t);
+  past.push({s,last});s=play(s,m);sel=-1;can=[];last=m;drag=null;hush=performance.now()+120;draw();
+  tone(300,200,.12,.2);
+  if(ate)setTimeout(()=>{if(run!==me)return;burst(x,y,ate.t==='*'?['#ffd21f','#fff']:[TEAM[ate.c][0],TEAM[ate.c][2],'#fff'],14);tone(500,1000,.18,.16)},180);
+  const grew=p.t==='p'&&s.b[m.t].t==='q';if(grew){tune();burst(...mid(m.t),PARTY,20)}
+  if(s.solo){
+    if(!s.b.some(q=>q&&q.t==='*')){busy=true;els.get(s.b[m.t].id).classList.add('win');tune();party();say(rnd(['Hooray! All the stars!','You did it!','Wow! Great job!']));await wait(2400);if(run!==me)return;level++;fresh();return}
+    if(grew)say('Your pawn is a queen now!');else if(ate)say(rnd(['Got it!','Yum!','Star!']));
+    if(stuck(s)){busy=true;await wait(900);if(run===me)fresh()}
+    return;
+  }
+  if(ate?.t==='k')return finish(p.c,'caught');
+  if(s.real&&stuck(s))return finish(inCheck(s,s.turn)?p.c:null);
+  if(s.b.filter(Boolean).every(q=>q.t==='k')&&s.real)return finish(null);
+  if(inCheck(s,s.turn)){say(two?`Look out, ${s.turn==='w'?'yellow':'blue'} king!`:s.turn==='w'?'Look out for your king!':s.real?'Check!':'You can catch the king soon!');nudge(kingAt(s,s.turn),'hey')}
+  else if(grew)say('A new queen!');else if(ate)say(p.c==='w'||two?rnd(['Got one!','Nice!','Good move!']):`Robot took your ${NAME[ate.t]}.`);
+  if(!two&&s.turn==='b'){busy=true;await wait(ate||grew?1300:850);if(run!==me)return;const r=robot();if(!r){s={...s,turn:'w'};busy=false;draw();return}
+    nudge(r.f,'hey');await wait(650);if(run!==me)return;busy=false;go(r)}
+}
+/* The robot is kind: it makes easy moves, never catches the child's king and avoids checkmate when it can. */
+function robot(){
+  let all=allMoves(s);if(!all.length)return null;
+  if(!s.real)all=all.filter(m=>m.cap===undefined||s.b[m.cap].t!=='k');
+  else{const soft=all.filter(m=>!stuck(play(s,m)));if(soft.length)all=soft}
+  if(!all.length)return null;
+  if(!s.real&&inCheck(s,'b')&&Math.random()<.5){const safe=all.filter(m=>!inCheck(play(s,m),'b'));if(safe.length)all=safe}
+  const eat=all.filter(m=>m.cap!==undefined);if(eat.length&&Math.random()<.4)return rnd(eat);
+  const by=[...new Set(all.map(m=>m.f))],f=rnd(by);return rnd(all.filter(m=>m.f===f));
+}
+function finish(c,how){
+  over=true;busy=false;draw();const k=c&&kingAt(s,c);if(c&&k>=0)els.get(s.b[k].id)?.classList.add('win');tune();party();
+  const t=!c?'It is a tie!':two?`${c==='w'?'Yellow':'Blue'} wins!`:c==='w'?'You win!':'Robot wins!';say((how&&c==='w'?'You caught the king! ':c&&s.real?'Checkmate! ':'')+t);
+  const me=run;setTimeout(()=>{if(run!==me)return;$('end').innerHTML=`<button id="replay">${c?art('k',c):art('*')}<span>${t}</span><small>Play again</small></button>`;$('end').hidden=false},1500);
+}
+function undo(){
+  if(!past.length)return;run++;busy=over=false;$('end').hidden=true;
+  let q=past.pop();while(!two&&!q.s.solo&&q.s.turn!=='w'&&past.length)q=past.pop();
+  s=q.s;last=q.last;sel=-1;can=[];drag=null;for(const e of els.values())e.classList.remove('win');draw();tone(500,300,.15,.14);
+}
+
+/* ---------- touch: tap a piece then a spot, or drag it ---------- */
+let drag=null,hush=0;
+function squareAt(x,y){const r=$('board').getBoundingClientRect(),c=r.width/s.n,a=Math.floor((x-r.left)/c),b=Math.floor((y-r.top)/c);return a>=0&&b>=0&&a<s.n&&b<s.n?b*s.n+a:-1}
+function closest(x,y,reachOf){const c=$('board').clientWidth/s.n;let best=null,d0=c*reachOf;for(const m of can){const [a,b]=mid(m.t),d=Math.hypot(a-x,b-y);if(d<d0){d0=d;best=m}}return best}
+function press(id,x,y){
+  if(busy||over||drag)return;const i=squareAt(x,y);if(i<0)return;
+  if(mine(i)){pick(i);drag={id,from:i,x0:x,y0:y,moved:false};return}
+  if(id==='scroll')return;
+  if(sel>=0){const m=can.find(m=>m.t===i)||closest(x,y,.8);if(m)go(m);else{nudge(sel,'no');tone(220,170,.16,.14)}}
+  else if(s.b[i]){nudge(i,'hey');say(s.b[i].t==='*'?'Star!':NAME[s.b[i].t]+'!')}
+}
+function slide(id,x,y){
+  if(!drag||drag.id!==id)return;drag.x=x;drag.y=y;idleAt=performance.now();
+  if(!drag.moved&&Math.hypot(x-drag.x0,y-drag.y0)<9)return;
+  const e=els.get(s.b[drag.from].id),r=$('board').getBoundingClientRect(),c=r.width/s.n;drag.moved=true;e.classList.add('drag');
+  e.style.transform=`translate(${Math.max(-c*.4,Math.min(r.width-c*.6,x-r.left-c/2))}px,${Math.max(-c*.4,Math.min(r.height-c*.6,y-r.top-c/2))}px)`;
+}
+function drop(id,cancel){
+  if(!drag||drag.id!==id)return;const d=drag;drag=null;const e=els.get(s.b[d.from]?.id);e?.classList.remove('drag');if(!d.moved)return;
+  const [a,b]=mid(d.from),m=cancel?null:closest(d.x,d.y,.95);
+  if(m&&Math.hypot(d.x-a,d.y-b)>Math.hypot(d.x-mid(m.t)[0],d.y-mid(m.t)[1]))go(m);else{put(e,d.from);tone(260,190,.14,.12)}
+}
+$('wrap').addEventListener('pointerdown',e=>{if(e.target.closest('#end'))return;press(e.pointerId,e.clientX,e.clientY)});
+addEventListener('pointerdown',wake,true);
+addEventListener('pointermove',e=>slide(e.pointerId,e.clientX,e.clientY));
+addEventListener('pointerup',e=>{wake();if(!awake){awake=true;if(pend&&performance.now()-pendAt<2500)say(pend)}drop(e.pointerId)
+  if(e.button===2){const b=e.target.closest?.('nav button,#replay');if(b)b.click()}}); // a long press on a touch-screen Mac is a right-click
+addEventListener('pointercancel',e=>drop(e.pointerId,true));
+for(const n of ['contextmenu','gesturestart','gesturechange','dragstart','selectstart'])addEventListener(n,e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('blur',()=>{if(drag)drop(drag.id,true)});
+// A touch-screen Mac sends a finger drag as scrolling. A short silence means the finger lifted.
+let sc=null,scT=0;
+addEventListener('wheel',e=>{
+  e.preventDefault();const now=performance.now(),cx=e.clientX,cy=e.clientY,k=e.deltaMode?16:1;
+  if(e.ctrlKey)return;if(now<hush){hush=Math.max(hush,now+60);return} // leftover glide after a move
+  if(drag?.id!=='scroll'){
+    const same=sc&&now-sc.at<4000&&Math.hypot(cx-sc.cx,cy-sc.cy)<2&&sc.s===s&&sc.from>=0;
+    if(same){press('scroll',...mid(sc.from))}else{sc={x:cx,y:cy,cx,cy,follows:false,s,from:-1};press('scroll',cx,cy)}
+    if(drag?.id!=='scroll')return;sc.from=drag.from;
+  }
+  if(!sc.follows&&Math.hypot(cx-sc.cx,cy-sc.cy)>8)sc.follows=true;
+  if(sc.follows){sc.x=sc.cx=cx;sc.y=sc.cy=cy}else{sc.x=Math.max(0,Math.min(innerWidth,sc.x-e.deltaX*k));sc.y=Math.max(0,Math.min(innerHeight,sc.y-e.deltaY*k))}
+  sc.at=now;slide('scroll',sc.x,sc.y);clearTimeout(scT);scT=setTimeout(()=>drop('scroll'),340);
+},{passive:false});
+$('sq').addEventListener('click',e=>{if(e.detail)return;const b=e.target.closest('button');if(!b||busy||over)return;awake=true;wake();const i=+b.dataset.i;if(mine(i))pick(i);else{const m=can.find(m=>m.t===i);if(m)go(m)}});
+
+$('modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;fresh()};
+$('end').onclick=e=>{if(e.target.closest('button'))fresh()};
+$('again').onclick=()=>fresh();$('undo').onclick=undo;
+$('foe').onclick=()=>{two=!two;fresh(true);say(two?'Play with a friend!':'Play with the robot!')};
+$('sound').onclick=()=>{loud=!loud;$('sound').setAttribute('aria-pressed',loud);$('sound').querySelector('.on').toggleAttribute('hidden',!loud);$('sound').querySelector('.off').toggleAttribute('hidden',loud);if(!loud)hushVoice()};
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())?.catch?.(()=>{})};
+// after a quiet moment, a piece with a good move waves hello
+setInterval(()=>{if(busy||over||drag||sel>=0||(!two&&s.turn==='b')||performance.now()-idleAt<6000)return;const a=allMoves(s),eat=a.filter(m=>m.cap!==undefined);if(a.length)nudge(rnd(eat.length?eat:a).f,'hey');idleAt=performance.now()-2500},500);
+
+function boot(d){
+  if(d?.s?.b){mode=d.mode;two=!!d.two;level=d.level|0;s=d.s;nextId=Math.max(0,...s.b.map(p=>p?p.id:0))+1;build();if(!two&&!s.solo&&s.turn==='b'){s={...s,turn:'w'};draw()}}
+  else fresh(true);
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>over||(s.solo&&busy)?{mode,two,level}:{mode,two,level,s});
+hot?.ready?hot.ready(boot):boot(hot?.data??{});
+}
+</script></body></html>

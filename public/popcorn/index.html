@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pop pop popcorn</title>
+<meta name="description" content="A tap-to-pop popcorn counting game for little kids.">
+<meta name="theme-color" content="#0d8d93">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Popcorn">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#0d8d93}
+body{font:16px/1.4 "Titan One","Arial Rounded MT Bold",system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+canvas:focus{outline:none}
+h1{position:absolute;margin:0;left:0;right:0;top:max(58px,7.5%);text-align:center;font-weight:400;font-size:clamp(32px,8vw,52px);line-height:1.05;color:#fff;text-shadow:0 4px 0 #07565c;pointer-events:none;transition:opacity .4s,transform .4s}
+@media(min-aspect-ratio:21/20){h1{right:46%;top:15%;font-size:clamp(28px,4.6vw,52px)}}
+.on h1{opacity:0;transform:translateY(-30px)}
+#snd{position:absolute;right:12px;top:12px;width:52px;height:52px;border:0;border-radius:50%;background:conic-gradient(#ffc83d var(--p,0%),#07565c 0);padding:5px;cursor:pointer;touch-action:none}
+#snd span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#07565c}
+#snd:focus-visible{outline:4px solid #fff}
+#snd svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#snd g{display:none}#snd[data-m='0'] .n,#snd[data-m='1'] .w,#snd[data-m='2'] .x{display:inline}
+#tip{position:absolute;right:72px;top:22px;padding:5px 12px;border-radius:16px;background:#07565c;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+#tip.s{opacity:1}
+#say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){h1,#tip{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="application" aria-label="Popcorn game. Tap a corn kernel, or press any key, to pop it."></canvas>
+<h1>Pop pop popcorn</h1>
+<div id="tip">Hold to change sound</div>
+<button id="snd" data-m="0" aria-label="Sound"><span><svg viewBox="0 0 24 24"><g class="n"><path d="M9 17.500V5l10-2v12.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></g><g class="w"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></g><g class="x"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></g></svg></span></button>
+<div id="say" aria-live="polite"></div>
+<script>
+{
+// ---------- things to change ----------
+const MUSIC = .3, MUSIC_LOW = .1;             // music volume, and while the voice is talking
+const PER_ROUND = 10;                       // kernels per pot (10 slots drawn below)
+const WORDS = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'];
+const FLAVOURS = [                          // base, shade, highlight, kernel, kernel shade
+  {n:'Yellow', c:['#fff0b8','#f3c955','#fffbea','#ffb81c','#d98200']},
+  {n:'Pink',   c:['#ffc4dc','#f07bab','#ffe9f2','#ff6fa8','#cc3c78']},
+  {n:'Blue',   c:['#bfe3ff','#6cb2f0','#eaf6ff','#4fa9ff','#1f74c9']},
+  {n:'Green',  c:['#d2f2a8','#8fca4c','#f1fcdf','#84cf3a','#4f9414']},
+  {n:'Rainbow'}
+];
+const FRIENDS = [
+  {n:'bear',  c:'#b56d3c', d:'#8c4f28', m:'#f2d3a8', i:'#e7a877', ear:'round'},
+  {n:'bunny', c:'#fbeef3', d:'#e3c5d2', m:'#ffffff', i:'#ff9dbd', ear:'long'},
+  {n:'cat',   c:'#f79a3a', d:'#d1731a', m:'#fff0d8', i:'#ffc6a0', ear:'point'},
+  {n:'panda', c:'#ffffff', d:'#d5dde0', m:'#ffffff', i:'#2b2440', ear:'round', patch:1}
+];
+// ---------------------------------------
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI*2, R = Math.random, clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+const lerp = (a,b,t) => a+(b-a)*t, out = t => 1-(1-t)**3;
+const bounce = t => t<.6 ? (t/.6)**2 : 1-.18*Math.sin((t-.6)/.4*Math.PI);
+let W=0,H=0,pot={},pal={},wall=null;
+
+let now=0, last=0, phase='lid', round=0, count=0, eaten=0, lastTap=0, lidT=0, slide=0, slideTo=0;
+let kernels=[], flying=[], pile=[], bits=[], nums=[], later=[], bump=0, chew=0, look={x:0,y:1}, potBump=0;
+const after = (ms,fn) => later.push({t:now+ms,fn});
+const friend = () => FRIENDS[round%FRIENDS.length], flavour = () => FLAVOURS[round%FLAVOURS.length];
+const col = i => flavour().c || FLAVOURS[i%4].c;
+
+// ---------- sound ----------
+// mode 0: everything, 1: voice and pops without music, 2: silent
+let ac=null, noise=null, mode=0, muted=false;
+try{ mode = +(localStorage.getItem('popcorn-sound') ?? (localStorage.getItem('popcorn-muted')==='1'?2:0)) || 0 }catch(e){}
+muted = mode===2;
+function wake(){
+  try{
+    if(!ac){
+      ac = new (window.AudioContext||window.webkitAudioContext)();
+      noise = ac.createBuffer(1,ac.sampleRate*.4,ac.sampleRate);
+      const d = noise.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=R()*2-1;
+    }
+    if(ac.state!=='running') ac.resume().catch(()=>{});
+    playMusic();
+  }catch(e){}
+}
+function tone(f0,f1,len,vol,type='sine',wait=0){
+  if(muted||!ac) return;
+  const t=ac.currentTime+wait, o=ac.createOscillator(), v=ac.createGain();
+  o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+len);
+  v.gain.setValueAtTime(.0001,t); v.gain.exponentialRampToValueAtTime(vol,t+.008); v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(v).connect(ac.destination); o.start(t); o.stop(t+len+.02);
+}
+function hiss(freq,len,vol,wait=0){
+  if(muted||!ac) return;
+  const t=ac.currentTime+wait, s=ac.createBufferSource(), f=ac.createBiquadFilter(), v=ac.createGain();
+  s.buffer=noise; f.type='bandpass'; f.frequency.value=freq; f.Q.value=.9;
+  v.gain.setValueAtTime(vol,t); v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  s.connect(f).connect(v).connect(ac.destination); s.start(t); s.stop(t+len);
+}
+const SCALE=[0,2,4,5,7,9,11,12,14,16];
+const popSound = n => { const f=261.63*2**(SCALE[(n-1)%10]/12); tone(f*.6,f*1.9,.1,.3); tone(f*2,f*2,.28,.09,'triangle',.05); hiss(1800,.07,.35) };
+const munchSound = () => { hiss(900,.09,.35); hiss(1300,.08,.28,.12); hiss(800,.09,.25,.24) };
+const cheer = () => [523,659,784,1047].forEach((f,i)=>tone(f,f,.35,.16,'triangle',i*.11));
+const giggle = () => [620,760,640,800].forEach((f,i)=>tone(f,f*1.25,.09,.13,'sine',i*.1));
+// music.mp3 is one loop with extra lead-in and tail, so the jump back never clicks.
+const LOOP_AT=.25, LOOP_LEN=24, PHRASE=4;   // seconds; the melody starts 4 s into the loop
+let tune=null, music=null;
+fetch('music.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>new OfflineAudioContext(1,1,44100).decodeAudioData(b)).then(b=>{ tune=b; playMusic() }).catch(()=>{});
+function playMusic(){
+  const want=mode===0&&phase!=='lid'&&ac&&tune;
+  if(want&&!music){
+    const s=ac.createBufferSource(), v=ac.createGain(); s.buffer=tune; s.loop=true; s.loopStart=LOOP_AT; s.loopEnd=LOOP_AT+LOOP_LEN;
+    v.gain.value=0; s.connect(v).connect(ac.destination); s.start(0,LOOP_AT+PHRASE); music={s,v}; duck(!!talking);
+  }else if(!want&&music){
+    const {s,v}=music; music=null; v.gain.cancelScheduledValues(ac.currentTime); v.gain.setTargetAtTime(0,ac.currentTime,.08); s.stop(ac.currentTime+.5);
+  }
+}
+function duck(low){ if(music) music.v.gain.setTargetAtTime(low?MUSIC_LOW:MUSIC,ac.currentTime,low?.05:.3) }
+// Go quiet when the tab is hidden or the tablet is locked.
+document.addEventListener('visibilitychange',()=>{ if(!ac) return; if(document.hidden) ac.suspend().catch(()=>{}); else ac.resume().catch(()=>{}) });
+
+// Every spoken line is a recorded clip: 'Yum yum yum!' plays voice/yum-yum-yum.mp3.
+// A line with no clip (say, after changing the words) uses the device's own voice.
+const LINES=[...WORDS.slice(1),'Tap the popcorn!','Yum yum yum!','All gone! Hooray!',...FLAVOURS.map(f=>f.n+' popcorn!')];
+const clips={}; let talking=null;
+const slug=t=>t.toLowerCase().replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');
+for(const t of LINES) (async()=>{
+  const r=await fetch(`voice/${slug(t)}.mp3`); if(!r.ok) throw r.status;
+  clips[t]=await new OfflineAudioContext(1,1,44100).decodeAudioData(await r.arrayBuffer());
+})().catch(()=>{});
+function hush(){
+  if(talking){ const {s,v}=talking,t=ac.currentTime; talking=null; v.gain.setValueAtTime(1,t); v.gain.linearRampToValueAtTime(0,t+.04); s.stop(t+.05); duck(false) }
+  try{ speechSynthesis.cancel() }catch(e){}
+}
+function say(text){
+  $('say').textContent=text; hush();
+  if(muted) return;
+  if(ac&&clips[text]){
+    const s=ac.createBufferSource(), v=ac.createGain(), me={s,v}; s.buffer=clips[text];
+    s.connect(v).connect(ac.destination); s.onended=()=>{ if(talking===me){ talking=null; duck(false) } }; s.start(); talking=me; duck(true); return;
+  }
+  try{ const u=new SpeechSynthesisUtterance(text); u.lang='en-US'; speechSynthesis.speak(u) }catch(e){}
+}
+
+// ---------- layout ----------
+function size(){
+  const d=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+  cv.width=W*d; cv.height=H*d; g.setTransform(d,0,0,d,0,0);
+  if(H>W*.95){
+    const rx=Math.min(W*.41,H*.25,330), ry=rx*.78, dep=rx*.3, cy=H-22-dep-ry;
+    pot={x:W/2,y:cy,rx,ry,dep};
+    const base=cy-ry+8, s=(base-Math.max(76,H*.11))/440;
+    pal={x:W/2,base,s,edge:base-62*s};
+  }else{
+    const rx=Math.min(W*.24,H*.4), ry=rx*.74, dep=rx*.3;
+    pot={x:W*.27,y:H-H*.07-dep-ry,rx,ry,dep};
+    const s=Math.min(H*.8/440,W*.4/260);
+    pal={x:W*.73,base:H*.92,s,edge:H*.92-120*s};
+  }
+  wall=g.createLinearGradient(0,0,0,pal.edge); wall.addColorStop(0,'#0b7f8a'); wall.addColorStop(1,'#1fb3ac');
+}
+const SLOTS=[[-.42,-.47],[0,-.52],[.42,-.47],[-.65,-.02],[-.22,-.05],[.22,-.05],[.65,-.02],[-.42,.42],[0,.45],[.42,.42]];
+const PILE=[[-20,-176],[22,-176],[-62,-174],[62,-174],[-42,-194],[42,-194],[0,-198],[-21,-216],[21,-216],[0,-230]];
+const kPos = k => ({x:pot.x+k.s[0]*pot.rx, y:pot.y+k.s[1]*pot.ry});
+const bPos = (x,y) => ({x:pal.x+x*pal.s, y:pal.base+y*pal.s});
+
+// ---------- game ----------
+function fill(drop){
+  kernels=SLOTS.slice(0,PER_ROUND).map((s,i)=>({s,i,at:now+(drop?i*90:-9999),ph:R()*TAU,tilt:(R()-.5)*.5}));
+  count=0; eaten=0; pile=[];
+}
+function open(){
+  phase='pop'; lidT=now||1; lastTap=now; document.body.classList.add('on'); playMusic();
+  tone(500,1100,.25,.2); after(350,()=>say('Tap the popcorn!'));
+}
+function pop(k){
+  const p=kPos(k), i=count++;
+  kernels.splice(kernels.indexOf(k),1);
+  popSound(count); say(WORDS[count]||String(count)); potBump=now;
+  nums=[{n:count,x:p.x,y:p.y,t:now}]; // one number at a time, so 2 then 3 never reads as 23
+  for(let j=0;j<(calm?4:10);j++){ const a=R()*TAU,v=.1+R()*.22; bits.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-.12,r:3+R()*6,c:col(i)[j%3],t:now,life:500}) }
+  flying.push({i,from:p,t:now,dur:850,spin:(R()-.5)*9,land(){ pile.push({i,a:R()*TAU,t:now}); bump=now; tone(180,120,.08,.12); if(pile.length===PER_ROUND) full() }});
+}
+function full(){
+  phase='wait'; cheer(); confetti();
+  after(700,()=>{ phase='eat'; lastTap=now; say('Yum yum yum!') });
+}
+function munch(){
+  if(!pile.length) return;
+  const q=pile.pop(), f=PILE[q.i%10];
+  flying.push({i:q.i,from:bPos(f[0],f[1]),t:now,dur:300,spin:3,eat:1,land(){
+    chew=now; munchSound(); eaten++;
+    const m=bPos(0,-285); for(let j=0;j<4;j++) bits.push({x:m.x,y:m.y,vx:(R()-.5)*.2,vy:-.05-R()*.1,r:2+R()*3,c:col(q.i)[0],t:now,life:420});
+    if(eaten===PER_ROUND) done();
+  }});
+}
+function done(){
+  phase='wait'; bump=now; confetti();
+  after(450,()=>{ cheer(); say('All gone! Hooray!') });
+  after(2100,()=>{ slide=now; slideTo=1 });
+  after(2600,()=>{ round++; slide=now; slideTo=0; fill(true); for(let i=0;i<PER_ROUND;i++) tone(300+i*30,220,.06,.08,'triangle',.3+i*.09) });
+  after(3400,()=>{ phase='pop'; lastTap=now; say(flavour().n+' popcorn!') });
+}
+function confetti(){
+  if(calm) return;
+  for(let i=0;i<70;i++) bits.push({x:R()*W,y:-20-R()*H*.4,vx:(R()-.5)*.08,vy:.15+R()*.2,r:5+R()*6,c:['#ff4b3e','#ffc83d','#fff','#ff8fc0','#6cc4ff'][i%5],t:now,life:3200,sq:1,g:.0001});
+}
+function nearest(x,y,max){
+  let best=null,bd=max;
+  for(const k of kernels){ if(now<k.at+350) continue; const p=kPos(k), d=Math.hypot(p.x-x,p.y-y); if(d<bd){bd=d;best=k} }
+  return best;
+}
+function tap(x,y){
+  look={x:clamp((x-pal.x)/200,-1,1),y:clamp((y-(pal.base-320*pal.s))/200,-1,1)};
+  const me=bPos(0,-190), onFriend=Math.abs(x-me.x)<130*pal.s && Math.abs(y-me.y)<240*pal.s;
+  if(phase==='eat'){ lastTap=now; return munch() }
+  if(phase==='pop'){
+    const k=nearest(x,y,pot.rx*.48);
+    if(k){ lastTap=now; return pop(k) }
+  }
+  if(onFriend){ bump=now; giggle(); return }
+  tone(700,900,.07,.07);
+  for(let j=0;j<5;j++){ const a=j/5*TAU; bits.push({x,y,vx:Math.cos(a)*.12,vy:Math.sin(a)*.12,r:4,c:'#fff',t:now,life:350}) }
+}
+
+// ---------- input ----------
+let armed=false;
+cv.addEventListener('pointerdown',e=>{ e.preventDefault(); wake(); if(phase==='lid'){ armed=true; return } tap(e.clientX,e.clientY) });
+cv.addEventListener('pointermove',e=>{ if(phase==='pop'&&(e.buttons||e.pointerType==='touch')){ const k=nearest(e.clientX,e.clientY,pot.rx*.17); if(k){ lastTap=now; pop(k) } } });
+addEventListener('pointerup',()=>{ wake(); if(phase==='lid'&&armed) open(); armed=false });
+addEventListener('pointercancel',()=>{ if(phase==='lid'&&armed) open(); armed=false });
+addEventListener('keydown',e=>{
+  if(e.target.id==='snd'||e.repeat||e.metaKey||e.ctrlKey||e.altKey||/^(Tab|Shift|Escape|F\d+)$/.test(e.key)) return;
+  e.preventDefault(); wake();
+  if(phase==='lid') return open();
+  const k=kernels.find(q=>now>=q.at+350);
+  if(phase==='pop'&&k){ const p=kPos(k); tap(p.x,p.y) } else tap(pal.x,pal.base-150*pal.s);
+});
+for(const t of ['contextmenu','gesturestart','dblclick','selectstart']) document.addEventListener(t,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+
+// The sound button needs a hold, so small hands do not mute the game by accident.
+const sb=$('snd'); let hold=0, tipT=0;
+const MODES=['Music and voice on','Music off','All sound off'];
+const showMode=()=>{ sb.dataset.m=mode; sb.setAttribute('aria-label','Sound: '+MODES[mode]+'. Hold to change.') };
+function tip(text){ $('tip').textContent=text; $('tip').classList.add('s'); clearTimeout(tipT); tipT=setTimeout(()=>$('tip').classList.remove('s'),1600) }
+function flip(){
+  mode=(mode+1)%3; muted=mode===2; showMode(); tip(MODES[mode]);
+  try{ localStorage.setItem('popcorn-sound',mode) }catch(e){}
+  if(muted) hush(); wake(); if(!muted) tone(600,900,.12,.15);
+}
+sb.addEventListener('pointerdown',()=>{ hold=performance.now() });
+for(const t of ['pointerup','pointerleave','pointercancel']) sb.addEventListener(t,()=>{ if(!hold) return; hold=0; sb.style.setProperty('--p','0%'); tip('Hold to change sound') });
+sb.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&!e.repeat){ e.preventDefault(); flip() } });
+showMode();
+
+// ---------- drawing ----------
+const ell=(x,y,a,b,c,rot=0)=>{ g.fillStyle=c; g.beginPath(); g.ellipse(x,y,Math.max(0,a),Math.max(0,b),rot,0,TAU); g.fill() };
+const LOBES=[[0,-.52,.5],[.52,-.12,.48],[.34,.46,.46],[-.34,.46,.46],[-.52,-.12,.48]];
+function corn(x,y,r,rot,c,face){
+  g.save(); g.translate(x,y); g.scale(r,r);
+  g.save(); g.rotate(rot);
+  for(const l of LOBES) ell(l[0]*1.04,l[1]*1.04,l[2]*1.08,l[2]*1.08,c[1]);
+  g.restore(); g.save(); g.translate(-.05,-.08); g.rotate(rot);
+  for(const l of LOBES) ell(l[0],l[1],l[2],l[2],c[0]);
+  ell(0,0,.5,.5,c[0]);
+  g.restore(); g.save(); g.rotate(rot);
+  for(const l of LOBES) ell(l[0]*.98-.1*Math.cos(rot)-.12*Math.sin(rot),l[1]*.98-.12*Math.cos(rot)+.1*Math.sin(rot),l[2]*.45,l[2]*.45,c[2]);
+  g.restore();
+  if(face) smile(.95); else { ell(.05,.08,.2,.15,c[1],rot) }
+  g.restore();
+}
+function smile(k,shut){
+  g.lineCap='round'; g.strokeStyle='#3a2230'; g.lineWidth=.1*k;
+  if(shut){ for(const s of [-1,1]){ g.beginPath(); g.arc(s*.27*k,.02,.1*k,.1,Math.PI-.1); g.stroke() } }
+  else for(const s of [-1,1]){ ell(s*.27*k,0,.11*k,.14*k,'#3a2230'); ell(s*.27*k-.03,-.05,.045*k,.045*k,'#fff') }
+  g.beginPath(); g.arc(0,.16*k,.17*k,.15*Math.PI,.85*Math.PI); g.stroke();
+}
+function kernel(x,y,r,rot,c,shut){
+  const path=()=>{ g.beginPath(); g.moveTo(0,-1.12); g.bezierCurveTo(.5,-.85,1,-.1,.88,.45); g.bezierCurveTo(.72,1.05,-.72,1.05,-.88,.45); g.bezierCurveTo(-1,-.1,-.5,-.85,0,-1.12); g.closePath() };
+  g.save(); g.translate(x,y); g.scale(r,r);
+  ell(.06,.86,.8,.24,'rgba(12,6,28,.4)');
+  g.rotate(rot); path(); g.fillStyle=c[4]; g.fill(); g.save(); g.clip();
+  g.translate(-.1,-.1); path(); g.fillStyle=c[3]; g.fill();
+  ell(0,-1.0,.55,.42,c[2]); ell(-.5,-.02,.13,.3,'rgba(255,255,255,.55)',.35);
+  g.restore(); g.translate(0,.2); smile(1.1,shut); g.restore();
+}
+function backdrop(){
+  g.fillStyle=wall; g.fillRect(0,0,W,pal.edge+2);
+  const cx=pal.x, cy=pal.base-300*pal.s, L=Math.hypot(W,H); g.fillStyle='rgba(255,255,255,.075)';
+  for(let i=0;i<14;i++){ const a=i/14*TAU+.1; g.beginPath(); g.moveTo(cx,cy); g.lineTo(cx+Math.cos(a)*L,cy+Math.sin(a)*L); g.lineTo(cx+Math.cos(a+.22)*L,cy+Math.sin(a+.22)*L); g.fill() }
+  ell(cx,cy,185*pal.s,185*pal.s,'rgba(255,255,255,.12)');
+  const n=Math.max(7,Math.round(W/78)), sag=y=>10+Math.sin(y*Math.PI)*26;
+  g.strokeStyle='#07565c'; g.lineWidth=4; g.beginPath(); for(let i=0;i<=40;i++) g.lineTo(i/40*W,sag(i/40)); g.stroke();
+  for(let i=0;i<n;i++){ const a=(i+.12)/n,b=(i+.88)/n,m=(a+b)/2; g.fillStyle=['#ff4b3e','#fff6df','#ffc83d'][i%3]; g.beginPath(); g.moveTo(a*W,sag(a)); g.lineTo(b*W,sag(b)); g.lineTo(m*W,sag(m)+(b-a)*W*.85); g.fill() }
+}
+function counter(){
+  g.fillStyle='#ffc83d'; g.fillRect(0,pal.edge,W,H); g.fillStyle='#ffe08a'; g.fillRect(0,pal.edge,W,Math.max(8,16*pal.s));
+  g.fillStyle='#f9ba22'; const d=46; for(let y=pal.edge+44,r=0;y<H+d;y+=d*.8,r++) for(let x=(r%2)*d/2;x<W+d;x+=d){ g.beginPath(); g.arc(x,y,5,0,TAU); g.fill() }
+}
+const squash=()=>{ const t=(now-bump)/420; return t<1&&bump? Math.sin(t*Math.PI*2)*(1-t)*.09:0 };
+function slideX(){ if(!slide) return 0; const t=clamp((now-slide)/480,0,1); return slideTo? t*t*W*.9 : -(1-out(t))*W*.9 }
+function friendBack(){
+  const f=friend(), q=squash(), t=now/1000; g.save(); g.translate(pal.x+slideX(),pal.base); g.scale(pal.s*(1+q),pal.s*(1-q));
+  ell(0,-110,122,140,f.d); ell(-5,-114,116,136,f.c);
+  g.translate(0,Math.sin(t*2)*3); g.translate(0,-310); g.rotate(Math.sin(t*1.3)*.03);
+  for(const s of [-1,1]){
+    if(f.ear==='round'){ const e=f.patch?f.i:f.c; ell(s*68,-66,33,33,f.patch?'#17122a':f.d); ell(s*68-3,-69,30,30,e); if(!f.patch) ell(s*66,-66,17,17,f.i) }
+    if(f.ear==='long'){ const w=s*(.16+Math.sin(t*1.7+s)*.04); ell(s*40,-112,25,62,f.d,w); ell(s*40-3,-114,22,60,f.c,w); ell(s*40,-108,11,42,f.i,w) }
+    if(f.ear==='point'){ for(const [k,c] of [[1,f.d],[.9,f.c],[.52,f.i]]){ g.fillStyle=c; g.beginPath(); const x=s*56,y=-62; g.moveTo(x-s*36*k,y+10*k); g.lineTo(x+s*24*k,y-56*k); g.lineTo(x+s*32*k,y+30*k); g.fill() } }
+  }
+  ell(0,0,102,90,f.d); ell(-4,-5,97,84,f.c); ell(-34,-46,34,16,'rgba(255,255,255,.18)',-.4);
+  if(f.patch) for(const s of [-1,1]) ell(s*38,-12,25,30,f.i,s*.4);
+  if(f.n==='cat'){ g.strokeStyle=f.d; g.lineWidth=8; g.lineCap='round'; for(const x of [-20,0,20]){ g.beginPath(); g.moveTo(x,-80+Math.abs(x)*.2); g.lineTo(x*.8,-58); g.stroke() } }
+  ell(0,26,48,36,f.m);
+  const mad=now%3700<130, happy=(now-chew<420&&chew)||phase==='wait', lx=look.x*5, ly=look.y*4;
+  for(const s of [-1,1]){
+    const x=s*37,y=-12; g.strokeStyle=f.patch?'#fff':'#2b1a28'; g.lineWidth=6; g.lineCap='round';
+    if(mad||happy){ g.beginPath(); happy?g.arc(x,y+6,11,Math.PI*1.1,Math.PI*1.9):g.arc(x,y-4,11,.1*Math.PI,.9*Math.PI); g.stroke() }
+    else{ ell(x,y,15,17,'#fff'); ell(x+lx,y+ly,10,12,'#2b1a28'); ell(x+lx-3,y+ly-5,4,4,'#fff') }
+    ell(s*64,20,14,9,'rgba(255,90,110,.45)');
+  }
+  ell(0,8,12,8,f.n==='bunny'?'#ff7da6':'#3a2230');
+  const ch=(now-chew)/500, wide=phase==='eat'||flying.length>0, open=ch<1&&chew? 5+Math.abs(Math.sin(ch*Math.PI*3))*10 : wide?16:0;
+  if(open){ ell(0,34,18,open,'#7c1f33'); g.save(); g.beginPath(); g.ellipse(0,34,18,open,0,0,TAU); g.clip(); ell(0,34+open*.8,13,open*.6,'#ff7d8c'); g.restore() }
+  else { g.strokeStyle='#3a2230'; g.lineWidth=5; g.lineCap='round'; for(const s of [-1,1]){ g.beginPath(); g.arc(s*10,24,10,.05*Math.PI,.95*Math.PI); g.stroke() } }
+  g.restore();
+}
+function bucket(){
+  const f=friend(), q=squash(), arm=f.patch?f.i:f.c, armD=f.patch?'#17122a':f.d; g.save(); g.translate(pal.x+slideX(),pal.base);
+  g.scale(pal.s,pal.s); ell(6,-2,96,18,'#e09d12'); g.scale(1+q,1-q);
+  for(const p of [...pile].sort((a,b)=>b.i-a.i)){ const o=PILE[p.i%10], k=clamp((now-p.t)/200,0,1); corn(o[0],o[1],29*(.8+.2*k),p.a,col(p.i)) }
+  const T=96,B=70,h=170, shape=()=>{ g.beginPath(); g.moveTo(-T,-h); g.lineTo(T,-h); g.lineTo(B,-8); g.quadraticCurveTo(0,12,-B,-8); g.closePath() };
+  shape(); g.fillStyle='#fffaf0'; g.fill(); g.save(); g.clip();
+  g.fillStyle='#ff4b3e'; for(let i=0;i<7;i+=2){ const a=i/7*2-1,b=(i+1)/7*2-1; g.beginPath(); g.moveTo(a*T,-h); g.lineTo(b*T,-h); g.lineTo(b*B,12); g.lineTo(a*B,12); g.fill() }
+  g.fillStyle='rgba(90,10,40,.16)'; g.beginPath(); g.moveTo(T,-h); g.lineTo(T*.45,-h); g.lineTo(B*.45,12); g.lineTo(B,12); g.fill();
+  g.fillStyle='rgba(90,10,40,.14)'; g.fillRect(-T,-h,T*2,12); g.restore();
+  g.fillStyle='#fffaf0'; g.beginPath(); for(let i=0;i<7;i++) g.arc((i-3)*28,-h,15,0,TAU); g.fill();
+  g.fillStyle='#ff4b3e'; for(const i of [0,2,4,6]){ g.beginPath(); g.arc((i-3)*28,-h,15,0,TAU); g.fill() }
+  ell(0,-82,40,40,'#ffc83d'); g.save(); g.translate(0,-80); g.scale(34,34); smile(1.5,phase==='wait'); g.restore();
+  for(const s of [-1,1]){ ell(s*92,-92,27,33,armD,s*.3); ell(s*92-2,-95,25,31,arm,s*.3) }
+  g.restore();
+}
+function potBack(){
+  const {x,y,rx,ry,dep}=pot;
+  ell(x+rx*.05,y+dep+ry*.2,rx*1.16,ry*.98,'#e09d12');
+  for(const s of [-1,1]){ g.strokeStyle='#ff4b3e'; g.lineWidth=rx*.11; g.lineCap='round'; g.beginPath(); g.ellipse(x+s*rx*1.0,y+dep*.35,rx*.17,rx*.2,0,0,TAU); g.stroke() }
+  g.fillStyle='#3d3560'; g.beginPath(); g.moveTo(x-rx*1.06,y); g.bezierCurveTo(x-rx*1.02,y+dep+ry*1.32,x+rx*1.02,y+dep+ry*1.32,x+rx*1.06,y); g.fill();
+  g.fillStyle='#2b2450'; g.beginPath(); g.moveTo(x+rx*.35,y); g.bezierCurveTo(x+rx*.4,y+dep+ry*.9,x+rx*.75,y+dep+ry*.72,x+rx*1.06,y); g.fill();
+  ell(x,y,rx*1.08,ry*1.08,'#6a5f99'); ell(x,y,rx,ry,'#1d1738'); ell(x,y+ry*.06,rx*.95,ry*.92,'#2b2450');
+}
+function lid(){
+  const t=lidT?(now-lidT)/700:0; if(t>1) return;
+  const {x,y,rx,ry}=pot, rat=lidT||calm?0:Math.max(0,Math.sin(now/520))*Math.sin(now/38);
+  g.save(); g.translate(x+t*W*.35,y-t*(y+rx*1.6)-Math.abs(rat)*5); g.rotate(rat*.025+t*2.4);
+  ell(0,0,rx*1.1,ry*1.08,'#c22c25');
+  g.fillStyle='#ff4b3e'; g.beginPath(); g.ellipse(0,-ry*.06,rx*1.08,ry*1.04,0,0,Math.PI); g.bezierCurveTo(-rx*1.02,-ry*1.35,rx*1.02,-ry*1.35,rx*1.08,-ry*.06); g.fill();
+  ell(-rx*.5,-ry*.45,rx*.12,ry*.3,'rgba(255,255,255,.4)',.6);
+  ell(0,-ry*.98,rx*.2,rx*.15,'#2b2450'); ell(-2,-ry*1.02,rx*.19,rx*.14,'#6a5f99');
+  g.save(); g.translate(0,ry*.02); g.scale(rx*.62,rx*.62); smile(1.25); g.restore(); g.restore();
+}
+function hintRing(x,y,r){ const t=(now%900)/900; g.strokeStyle=`rgba(255,255,255,${.95*(1-t)})`; g.lineWidth=6; g.beginPath(); g.arc(x,y,r*(1+t*.8),0,TAU); g.stroke() }
+
+function frame(ts){
+  const dt=Math.min(ts-last,50); last=ts; now+=dt;
+  if(H!==innerHeight||W!==innerWidth) size();
+  for(const l of later.filter(l=>l.t<=now)){ later.splice(later.indexOf(l),1); l.fn() }
+  if(phase==='eat'&&now-lastTap>1300&&!flying.length){ lastTap=now-500; munch() }
+  if(hold){ const p=(performance.now()-hold)/700; if(p>=1){ hold=0; flip(); sb.style.setProperty('--p','0%') } else sb.style.setProperty('--p',p*100+'%') }
+
+  backdrop(); friendBack(); counter(); bucket();
+  g.save(); const pb=(now-potBump)/180; if(potBump&&pb<1&&!calm) g.translate(Math.sin(pb*TAU*2)*3*(1-pb),0);
+  potBack();
+  const r=pot.rx*.2, idle=phase==='pop'&&now-lastTap>4500, hint=idle?kernels[0]:null;
+  if(phase!=='lid') for(const k of kernels){
+    const p=kPos(k), t=clamp((now-k.at)/450,0,1); if(now<k.at) continue;
+    const y=lerp(-60,p.y,bounce(t)), hop=k===hint? -Math.abs(Math.sin(now/170))*r*.6 : calm?0:Math.sin(now/260+k.ph)*1.6;
+    if(k===hint) hintRing(p.x,p.y,r*1.1);
+    kernel(p.x,y+hop,r,k.tilt+(calm?0:Math.sin(now/300+k.ph)*.06),col(k.i),(now+k.ph*600)%3400<140);
+  }
+  g.restore();
+  lid();
+  if(phase==='lid'&&!calm) hintRing(pot.x,pot.y-pot.ry*.15,pot.rx*.75);
+
+  for(const f of [...flying]){
+    const t=clamp((now-f.t)/f.dur,0,1), o=PILE[f.i%10], to=f.eat?bPos(0,-280):bPos(o[0],o[1]);
+    const lift=f.eat?20:Math.max(60,H*.16), rr=f.eat? 31*pal.s*(1-.45*t) : lerp(r*1.25,31*pal.s,t)*(1+.35*Math.sin(t*Math.PI));
+    corn(lerp(f.from.x,to.x,t),lerp(f.from.y,to.y,t)-Math.sin(t*Math.PI)*lift,rr,f.spin*t,col(f.i),!f.eat);
+    if(t>=1){ flying.splice(flying.indexOf(f),1); f.land() }
+  }
+  bits=bits.filter(b=>now-b.t<b.life);
+  for(const b of bits){
+    b.vy+=(b.g??.0006)*dt; b.x+=b.vx*dt; b.y+=b.vy*dt; const k=1-(now-b.t)/b.life;
+    if(b.sq){ g.save(); g.translate(b.x,b.y); g.rotate((now-b.t)/200+b.r); g.fillStyle=b.c; g.fillRect(-b.r,-b.r*.5,b.r*2,b.r); g.restore() } else ell(b.x,b.y,b.r*k,b.r*k,b.c);
+  }
+  nums=nums.filter(n=>now-n.t<1100);
+  for(const n of nums){
+    const t=(now-n.t)/1100, s=clamp(Math.min(W,H)*.26,90,190)*(t<.15?out(t/.15):1); g.save(); g.globalAlpha=t>.75?(1-t)*4:1;
+    g.font=`${s}px "Titan One","Arial Rounded MT Bold",sans-serif`; g.textAlign='center'; g.textBaseline='middle'; g.lineJoin='round';
+    const x=clamp(n.x,s*.6,W-s*.6), y=n.y-pot.rx*.25-t*60; g.lineWidth=s*.16; g.strokeStyle='#2b2450'; g.strokeText(n.n,x,y); g.fillStyle='#fff'; g.fillText(n.n,x,y); g.restore();
+  }
+  requestAnimationFrame(frame);
+}
+
+function start(d){
+  round=d?.round|0; fill(false);
+  if(d?.on){ phase='pop'; lidT=-9999; document.body.classList.add('on') }
+  size(); requestAnimationFrame(t=>{ last=t; frame(t) });
+}
+try{ document.fonts.load('80px "Titan One"').catch(()=>{}) }catch(e){}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({round,on:phase!=='lid'}));
+hot?.ready ? hot.ready(start) : start(hot?.data??{});
+}
+</script>
+</body>
+</html>

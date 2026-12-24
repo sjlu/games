@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Games</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Little games for little kids.">
+<meta name="theme-color" content="#0d8d93">
+<link rel="icon" href="popcorn/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="popcorn/icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;padding:max(28px,env(safe-area-inset-top)) 20px 40px;background:#ffc83d;font-family:"Titan One","Arial Rounded MT Bold",system-ui,sans-serif;color:#07565c}
+h1{margin:0 0 24px;font-weight:400;font-size:clamp(34px,7vw,52px);line-height:1.1;text-align:center}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),230px));justify-content:center;gap:26px 20px;max-width:1040px;margin:0 auto}
+a{display:block;border-radius:28px;overflow:hidden;background:var(--c,#0d8d93);color:#fff;text-decoration:none;text-align:center;font-size:clamp(18px,3vw,24px);line-height:1.15;box-shadow:0 8px 0 #07565c;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+a:active{transform:translateY(6px);box-shadow:0 2px 0 #07565c}
+a:focus-visible{outline:6px solid #fff;outline-offset:4px}
+img{display:block;width:100%;aspect-ratio:1}
+span{display:block;padding:2px 10px 16px}
+@media(max-width:560px){main{grid-template-columns:1fr 1fr;gap:22px 16px}}
+main:has(a:only-child){grid-template-columns:min(230px,100%)}
+</style>
+</head>
+<body>
+<h1>Games</h1>
+<main>
+<!-- One tile per game: its folder, icon and name. --c is the tile colour, matching the icon background. -->
+<a href="popcorn/" style="--c:#0d8d93"><img src="popcorn/icon.svg" alt=""><span>Popcorn</span></a>
+</main>
+</body>
+</html>

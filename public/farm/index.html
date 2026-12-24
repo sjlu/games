@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sunny farm</title>
+<meta name="description" content="A touch-screen farm game for little kids. Feed the animals, play hide and seek, and grow vegetables.">
+<meta name="theme-color" content="#5cae45">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sunny farm">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#5cae45}
+body{font:800 18px/1.1 "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif;color:#3b2417;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#stage text{font-family:inherit;font-weight:800;text-anchor:middle;pointer-events:none}
+[data-a]{cursor:pointer;outline:none}
+[data-a]:focus-visible>.b{filter:drop-shadow(0 0 0 #fff) drop-shadow(0 0 7px #fff)}
+.off{pointer-events:none}
+#tools{position:fixed;top:12px;right:12px;display:flex;gap:10px;z-index:3}
+#tools button{width:52px;height:52px;border:0;border-radius:50%;background:#fff6df;color:#7a4a26;padding:12px;box-shadow:0 4px 0 #c99a5e;cursor:pointer;touch-action:manipulation}
+#tools button:focus-visible,#start:focus-visible{outline:4px solid #fff;outline-offset:3px}
+#tools svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#tools [aria-pressed=true] .wave{display:none}#tools [aria-pressed=false] .mute{display:none}
+#start{position:fixed;inset:0;z-index:2;width:100%;border:0;background:none;cursor:pointer;font:inherit;color:inherit;display:grid;place-items:center;align-content:center;gap:clamp(14px,4vh,40px);touch-action:manipulation}
+#start[hidden]{display:none}
+#start b{display:block;font-size:clamp(44px,10vw,132px);line-height:1;color:#fff8e4;background:#a8642f;padding:.2em .5em .1em;border-radius:.3em;box-shadow:inset 0 0 0 .07em #c98544,0 .1em 0 #74401b}
+#start i{display:grid;place-items:center;width:clamp(110px,22vh,210px);aspect-ratio:1;border-radius:50%;background:#ffc928;box-shadow:0 12px 0 #d68a10}
+#start i svg{width:56%;margin-left:9%;fill:#8c3b12;stroke:#8c3b12;stroke-width:3;stroke-linejoin:round}
+.eye{transform-box:fill-box;transform-origin:center}
+.nightonly{opacity:0;transition:opacity .8s;pointer-events:none}
+.night .nightonly{opacity:1}
+.night .eye{transform:scaleY(.14)}
+.dayonly{transition:opacity .8s}.night .dayonly{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+ .eye{animation:blink 5s infinite}.night .eye{animation:none}
+ .idle{animation:breathe 2.6s ease-in-out infinite alternate}
+ .pulse{animation:pulse .9s ease-in-out infinite alternate}
+ .bob{animation:bob 2.2s ease-in-out infinite alternate}
+ .spin{animation:spin 40s linear infinite}
+ #start i{animation:pulse .9s ease-in-out infinite alternate}
+}
+@keyframes blink{0%,95%,100%{transform:none}97.5%{transform:scaleY(.1)}}
+@keyframes breathe{to{transform:scale(1.02,.975)}}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.08)}}
+@keyframes bob{to{transform:translateY(6px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1600 900" role="application" aria-label="Sunny farm game">
+ <defs>
+  <linearGradient id="day" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#37b3e6"/><stop offset="1" stop-color="#d6f3ea"/></linearGradient>
+  <linearGradient id="nite" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16205c"/><stop offset="1" stop-color="#5a5fae"/></linearGradient>
+  <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fdcf0"/><stop offset="1" stop-color="#2f9fd0"/></linearGradient>
+ </defs>
+ <g id="scene"></g><g id="fx" class="off"></g><g id="ui"></g>
+</svg>
+<div id="tools">
+ <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="wave" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="mute" d="M16 9.500l5 5m0-5l-5 5"/></svg></button>
+ <button id="full" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</div>
+<button id="start" type="button" aria-label="Play Sunny farm"><b>Sunny farm</b><i><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></i></button>
+
+<script>
+{
+const $ = id => document.getElementById(id)
+const stage = $('stage'), scene = $('scene'), fx = $('fx'), ui = $('ui')
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
+const pick = list => list[Math.random() * list.length | 0]
+const shuffle = list => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]] } return a }
+
+/* ---------- Drawing helpers. Light comes from the upper left. ---------- */
+let uid = 0
+// Ellipse with a shadow edge on the lower right.
+const blob = (x, y, a, b, base, shade) => { const i = 'k' + uid++; return `<clipPath id="${i}"><ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}"/></clipPath><g clip-path="url(#${i})"><ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${shade}"/><ellipse cx="${x - a * .13}" cy="${y - b * .17}" rx="${a}" ry="${b}" fill="${base}"/></g>` }
+const el = (x, y, a, b, f, more = '') => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}" ${more}/>`
+const box = (x, y, w, h, r, f, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${more}/>`
+const path = (d, f, more = '') => `<path d="${d}" fill="${f}" ${more}/>`
+const line = (d, c, w) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`
+const eyes = (x, y, gap, r = 7) => [-gap, gap].map(d => `<g class="eye">${el(x + d, y, r, r * 1.2, '#2b1a1a')}${el(x + d - r * .3, y - r * .45, r * .36, r * .36, '#fff')}</g>`).join('')
+const legs = (xs, h, w, f, hoof) => xs.map(x => box(x - w / 2, -h, w, h, w * .3, f) + box(x - w / 2, -13, w, 13, 5, hoof)).join('')
+const shadow = w => el(8, 0, w, 13, '#1d4a1a', 'opacity=".22"')
+// Outer group holds the position, inner group (.b) is what gets animated.
+const put = (x, y, s, art, attrs = '', cls = '') => `<g transform="translate(${x} ${y}) scale(${s})" ${attrs}><g class="b ${cls}">${art}</g></g>`
+const btn = (act, label, more = '') => `data-a="${act}" role="button" tabindex="0" aria-label="${label}" ${more}`
+
+/* ---------- Animals. Feet at 0,0. h is the height. ---------- */
+const animals = {
+ cow: { h: 212, food: 'hay', says: 'Moo!', draw: () => shadow(120) + line('M112-120q34 24 18 70', '#4a3436', 8) + el(131, -46, 9, 14, '#4a3436') +
+  legs([-28, 86], 62, 27, '#dccabb', '#4a3436') + legs([-2, 60], 58, 27, '#fff8ee', '#4a3436') + el(48, -48, 24, 15, '#f4a3a8') +
+  blob(28, -98, 96, 58, '#fff8ee', '#dccabb') + path('M20-154q46-6 56 26q-14 34-46 22q-30-14-10-48z', '#4a3436') + path('M100-126q26 12 22 44q-24 12-34-10q-4-24 12-34z', '#4a3436') +
+  path('M-98-190q-22-4-20-28q14 12 32 12z', '#f0d9a4') + path('M-26-190q22-4 20-28q-14 12-32 12z', '#f0d9a4') + el(-120, -166, 24, 13, '#4a3436', 'transform="rotate(-14 -120 -166)"') + el(-4, -166, 24, 13, '#dccabb', 'transform="rotate(14 -4 -166)"') +
+  blob(-62, -152, 48, 50, '#fff8ee', '#dccabb') + path('M-62-200q-46-2-48 46q16 16 36 2q14-22 12-48z', '#4a3436') + blob(-62, -124, 42, 26, '#f9b6b5', '#e48f95') + el(-77, -126, 5, 7, '#a7525c') + el(-47, -126, 5, 7, '#a7525c') + eyes(-62, -160, 21) },
+ pig: { h: 186, food: 'pumpkin', says: 'Oink oink!', draw: () => shadow(112) + line('M112-96q26-6 20-24q-14-8-16 8q4 16 26 6', '#ee8ba0', 8) +
+  legs([-30, 82], 48, 30, '#e98ba0', '#9c4b61') + legs([0, 52], 44, 30, '#f9b0bd', '#9c4b61') + blob(24, -84, 98, 60, '#f9b0bd', '#e98ba0') +
+  path('M-108-150q-14-32 6-36q24 2 34 24z', '#e98ba0') + path('M-16-150q14-32-6-36q-24 2-34 24z', '#e98ba0') + blob(-62, -116, 58, 52, '#fbbcc7', '#e98ba0') +
+  el(-98, -98, 11, 7, '#f48ba2') + el(-26, -98, 11, 7, '#f48ba2') + blob(-62, -104, 27, 20, '#f48ba2', '#dd6c86') + el(-71, -104, 5, 8, '#9c4b61') + el(-53, -104, 5, 8, '#9c4b61') + line('M-76-78q14 10 28 0', '#9c4b61', 4) + eyes(-62, -132, 26) },
+ sheep: { h: 200, food: 'clover', says: 'Baa!', draw: () => shadow(112) + legs([-24, 78], 56, 20, '#3f3140', '#241a26') + legs([2, 54], 52, 20, '#584659', '#241a26') +
+  [[-46, -92, 38], [-10, -66, 38], [38, -62, 40], [84, -76, 38], [108, -106, 32], [78, -132, 38], [30, -142, 42], [-20, -132, 40]].map(([x, y, r]) => el(x + 5, y + 6, r, r, '#dcd3c4')).join('') + [[-46, -94, 36], [-10, -72, 36], [38, -70, 38], [82, -82, 36], [102, -110, 30], [74, -134, 36], [30, -144, 40], [-20, -134, 40], [30, -104, 60]].map(([x, y, r]) => el(x, y, r, r, '#fffaf0')).join('') +
+  el(-112, -136, 24, 11, '#584659', 'transform="rotate(-22 -112 -136)"') + el(-16, -136, 24, 11, '#3f3140', 'transform="rotate(22 -16 -136)"') + blob(-64, -122, 38, 46, '#6b566c', '#463647') +
+  [[-90, -160, 20], [-64, -172, 24], [-38, -160, 20]].map(([x, y, r]) => el(x, y, r, r, '#fffaf0')).join('') +
+  [-16, 16].map(d => `<g class="eye">${el(-64 + d, -126, 10, 11, '#fff')}${el(-63 + d, -125, 5, 7, '#1d1220')}</g>`).join('') + line('M-72-94q8 7 16 0', '#241a26', 4) },
+ horse: { h: 246, food: 'apple', says: 'Neigh!', draw: () => shadow(116) + path('M106-140q50 20 30 100q-22-10-26-34q-10-30-20-50z', '#5b2d18') +
+  legs([-24, 86], 88, 24, '#9a5228', '#3c2013') + legs([2, 60], 84, 24, '#c0703a', '#3c2013') + blob(34, -116, 88, 50, '#c0703a', '#9a5228') + path('M-88-190q50-34 74 10l22 66q-50 26-74-10z', '#b0622f') +
+  path('M-52-236q50 0 56 60q8 40 0 62q-26-10-34-50z', '#5b2d18') + path('M-90-206q-10-32 2-40q18 10 20 34z', '#9a5228') + path('M-38-206q10-32-2-40q-18 10-20 34z', '#9a5228') +
+  blob(-64, -164, 36, 54, '#cc7c43', '#9a5228') + path('M-72-206q8-6 16 0l4 60q-12 10-24 0z', '#fff3df') + blob(-64, -126, 31, 24, '#efc79c', '#d19d6c') + el(-75, -128, 5, 7, '#7a4a2b') + el(-53, -128, 5, 7, '#7a4a2b') + path('M-88-214q20-32 46-14q-6 24-22 30q-4-14-24-16z', '#5b2d18') + eyes(-64, -176, 23) },
+ chicken: { h: 182, food: 'corn', says: 'Cluck cluck!', draw: () => shadow(74) + line('M-14-34v30m-16 2h32M22-34v30m-16 2h32', '#f08a24', 8) + path('M50-80q50-20 54-70q-24 2-30 18q-4-24-26-22z', '#e6ddcf') +
+  blob(8, -76, 70, 54, '#fffdf6', '#e0d5c4') + el(-24, -164, 11, 15, '#e23c33') + el(-7, -168, 12, 16, '#e23c33') + el(11, -160, 11, 14, '#e23c33') + blob(-8, -118, 42, 44, '#fffdf6', '#e0d5c4') + path('M14-92q48-14 52 12q-10 32-44 24q-18-14-8-36z', '#eadfce') +
+  el(-18, -90, 8, 13, '#e23c33') + el(-4, -90, 8, 13, '#c62d2a') + path('M-30-112q19-16 38 0l-19 18z', '#f7a325') + eyes(-11, -128, 17, 6) },
+ duck: { h: 168, food: 'peas', says: 'Quack quack!', draw: () => shadow(76) + line('M-10-26v20m-18 2h28M26-26v20m-18 2h28', '#f0801e', 9) + path('M56-74q30-8 42-36q8 40-18 66z', '#eeb111') + blob(12, -62, 76, 46, '#ffd437', '#eaa90f') +
+  blob(-22, -118, 44, 44, '#ffdc4e', '#eaa90f') + line('M-24-160q4-14 16-12', '#eaa90f', 7) + path('M10-78q52-14 56 10q-12 30-48 22q-16-12-8-32z', '#f3b81a') + path('M-54-108q32-16 64 0q4 16-32 20q-36-4-32-20z', '#f58220') + line('M-50-102q28 8 56 0', '#c75d10', 3.5) + eyes(-22, -130, 19, 6) },
+ rabbit: { h: 214, food: 'carrot', says: 'Hop hop!', draw: () => shadow(76) + el(66, -44, 19, 19, '#fff') + blob(12, -54, 60, 52, '#b7a6b8', '#8f7d92') + el(-18, -9, 28, 12, '#cdbfce') + el(36, -9, 30, 12, '#a693a8') + el(4, -44, 30, 32, '#efe7ee') +
+  [[-32, -8], [8, 10]].map(([x, r]) => `<g transform="rotate(${r} ${x} -130)">${el(x, -166, 15, 46, '#b7a6b8')}${el(x, -162, 7, 34, '#f3b2c0')}</g>`).join('') + blob(-12, -104, 47, 42, '#c5b6c6', '#8f7d92') + el(-24, -90, 16, 12, '#efe7ee') + el(0, -90, 16, 12, '#efe7ee') + box(-19, -84, 14, 15, 3, '#fff') + path('M-20-101h16l-8 9z', '#e4728b') + eyes(-12, -113, 20) }
+}
+const names = Object.keys(animals)
+
+/* ---------- Foods and crops, centred on 0,0, about 120 across ---------- */
+const leaf = (x, y, r, l = 34, f = '#3f9a3a') => `<g transform="translate(${x} ${y}) rotate(${r})">${path(`M0 0q${-l * .42}-${l * .5} 0-${l}q${l * .42} ${l * .5} 0 ${l}z`, f)}</g>`
+const foods = {
+ hay: { say: 'hay', draw: () => box(-66, -40, 132, 82, 14, '#d99a1f') + box(-66, -40, 124, 72, 14, '#f6c945') + [-46, -20, 8, 34].map((x, i) => line(`M${x}-26l${i % 2 ? 14 : -4} 20M${x + 6} 8l${i % 2 ? -8 : 8} 16`, '#dba126', 5)).join('') + box(-38, -42, 9, 84, 3, '#b5452c') + box(26, -42, 9, 84, 3, '#b5452c') },
+ pumpkin: { say: 'pumpkin', draw: () => line('M2-38q-2-18 14-24', '#5b8a2e', 13) + el(-34, 8, 34, 42, '#e57312') + el(38, 8, 32, 42, '#c95a0a') + el(2, 6, 34, 47, '#f98f22') + line('M-28-22q-10 28 0 60M32-22q10 28 0 60', '#cf6410', 4) + leaf(-2, -34, -74, 40) },
+ clover: { say: 'clover', draw: () => line('M4 58q-8-28 0-60', '#2f8234', 9) + [[0, -34], [-32, 6], [34, 6]].map(([x, y], i) => blob(x, y, 31, 29, ['#5dc24a', '#4db041', '#43a33c'][i], '#2f8a35')).join('') + el(1, -8, 9, 9, '#d8f2a6') },
+ apple: { say: 'apple', draw: () => blob(0, 10, 52, 48, '#ea3b32', '#b8221f') + el(-22, -8, 11, 15, '#ff9384', 'transform="rotate(30 -22 -8)"') + line('M0-32q0-18 8-26', '#6b3d1c', 8) + leaf(6, -40, 62, 42) },
+ corn: { say: 'corn', draw: () => blob(0, -8, 29, 58, '#ffd23c', '#e5a414') + [-44, -26, -8, 10].map(y => [-13, 0, 13].map(x => el(x, y, 5, 6, '#f0b322')).join('')).join('') + path('M-4 62q-50-20-38-82q28 24 38 82z', '#6dbb48') + path('M4 62q50-20 38-82q-28 24-38 82z', '#4b9a37') },
+ peas: { say: 'peas', draw: () => `<g transform="rotate(-16)">${path('M-74-6q74 74 148 0q-20 58-74 58q-54 0-74-58z', '#3f9a3a')}${[-38, 0, 38].map((x, i) => blob(x, i === 1 ? 10 : 2, 21, 21, '#a4dd58', '#6fb53a')).join('')}${path('M-74-6q74 88 148 0q-22 52-74 52q-52 0-74-52z', '#5cba48')}${line('M-74-6q-10-6-10-16', '#3f9a3a', 7)}</g>` },
+ carrot: { say: 'carrot', draw: () => [-34, 0, 34].map(r => leaf(0, -26, r, 44)).join('') + path('M-28-26q28-14 56 0q4 44-28 90q-32-46-28-90z', '#e96f12') + path('M-28-26q26-12 44-4q0 48-24 78q-24-40-20-74z', '#ff9330') + line('M-18-6h16M10 10h12M-12 24h14', '#d65f0c', 5) },
+ tomato: { say: 'tomato', draw: () => blob(0, 6, 54, 48, '#f04a34', '#bd2a1f') + el(-22, -10, 12, 13, '#ff9d86') + [-80, -36, 0, 36, 80].map(r => leaf(0, -28, r, 30)).join('') }
+}
+const crops = [['carrot', 'carrots'], ['tomato', 'tomatoes'], ['corn', 'corn cobs'], ['pumpkin', 'pumpkins']]
+
+/* ---------- Scenery. Sky and grass run far past the frame to fill any screen. ---------- */
+const cloudArt = (f = '#fff', s = '#d9eef2') => el(6, 16, 92, 30, s) + el(-48, 0, 42, 36, f) + el(0, -20, 54, 48, f) + el(50, -2, 44, 38, f) + el(0, 8, 90, 28, f)
+const sunArt = () => `<g class="spin">${Array.from({ length: 12 }, (_, i) => `<path d="M-11-86L0-122L11-86z" fill="#ffd64a" transform="rotate(${i * 30})"/>`).join('')}</g>` + blob(0, 0, 76, 76, '#ffd42e', '#f7ae1a') + eyes(0, -8, 24, 8) + line('M-20 20q20 20 40 0', '#a65a0c', 6) + el(-44, 14, 11, 8, '#ff9f4a') + el(44, 14, 11, 8, '#ff9f4a')
+const tree = (x, y, s) => put(x, y, s, shadow(60) + box(-12, -80, 24, 80, 6, '#8a5530') + blob(0, -130, 66, 70, '#58ad48', '#38893a') + el(-22, -150, 20, 16, '#7cc95f'), 'class="off"')
+const land = (extra = '') => `<rect x="-3000" y="-2600" width="7600" height="2602" fill="#37b3e6"/><rect x="-3000" y="0" width="7600" height="480" fill="url(#day)"/>
+ <g class="nightonly"><rect x="-3000" y="-2600" width="7600" height="2602" fill="#16205c"/><rect x="-3000" y="0" width="7600" height="480" fill="url(#nite)"/>${Array.from({ length: 46 }, (_, i) => el((i * 397) % 2600 - 500, (i * 151) % 330 - 60, 3 + i % 3, 3 + i % 3, '#fff6c8')).join('')}</g>
+ <g class="off">${path('M-3000 330C-1200 300-500 330 0 372S700 400 1000 330S1500 300 1900 350S3600 330 4600 330V600H-3000z', '#a5d9a0')}${path('M-3000 420C-1000 380-300 400 200 396S1000 440 1500 425S3000 390 4600 420V700H-3000z', '#83c86a')}${path('M-3000 480Q300 420 900 465T2000 455T4600 470V3000H-3000z', '#68b84e')}${path('M-3000 700Q300 640 900 690T2100 660T4600 700V3000H-3000z', '#5cae45')}</g>${extra}`
+const fence = y => `<g class="off">${box(-3000, y - 62, 7600, 14, 5, '#fff7e6')}${box(-3000, y - 30, 7600, 14, 5, '#f0e2c8')}${Array.from({ length: 56 }, (_, i) => path(`M${-1200 + i * 72} ${y}v-80l12-14l12 14v80z`, '#fffaf0')).join('')}</g>`
+const barn = () => shadow(200) + path('M-170 0V-180L-120-280L0-340L120-280L170-180V0z', '#d43d2f') + path('M60 0V-310L120-280L170-180V0z', '#b32d25') + path('M-196-168L-138-290L0-360L138-290L196-168L172-160L122-272L0-334L-122-272L-172-160z', '#fff4e0') +
+ el(0, -238, 30, 30, '#fff4e0') + el(0, -238, 20, 20, '#5a2218') + box(-78, -160, 156, 160, 4, '#4a1d16') + path('M-70 0q10-60 60-50q56-22 80 50z', '#f2c23f') +
+ [-1, 1].map(d => `<g class="door" data-d="${d}" transform="translate(${d * 78} 0)">${box(d < 0 ? 0 : -78, -160, 78, 160, 3, '#e35443', 'stroke="#fff4e0" stroke-width="8"')}${line(d < 0 ? 'M6-154L72-6M72-154L6-6' : 'M-6-154L-72-6M-72-154L-6-6', '#fff4e0', 7)}</g>`).join('')
+const tractor = () => shadow(120) + box(-20, -170, 12, 60, 3, '#4b4f58') + path('M-104-58V-104q0-14 14-14h92v-62h70q14 0 18 14l16 108z', '#2f7fd0') + path('M14-168h50l12 52H14z', '#cdf0f8') + box(-6, -188, 104, 14, 7, '#1f5fa6') + box(-104, -86, 60, 9, 4, '#ffd23c') + el(-70, -34, 34, 34, '#33323a') + el(-70, -34, 16, 16, '#ffd23c') + el(56, -52, 52, 52, '#33323a') + el(56, -52, 25, 25, '#ffd23c')
+const handArt = () => `<g stroke="#3b2417" stroke-width="6" stroke-linejoin="round">${path('M-14 6q0-14 14-14t14 14v44q34-2 52 12q10 10 4 40l-10 34h-58q-28-26-42-54q-2-16 12-14l14 12z', '#fff')}</g>`
+const homeArt = () => el(0, 7, 62, 62, '#c99a5e') + el(0, 0, 62, 62, '#fff6df') + `<g transform="translate(0 36) scale(.2)">${barn()}</g>`
+
+/* ---------- Sound ---------- */
+let ac, bus, muted = false
+const wake = () => { try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (!bus) { bus = ac.createGain(); bus.gain.value = muted ? 0 : .55; bus.connect(ac.destination) } if (ac.state === 'suspended') ac.resume() } catch { ac = null } }
+// One voiced sound: pitch follows [time, hz] points, shaped by a band filter.
+const voice = ({ at = 0, pts, type = 'sawtooth', dur, vol = .5, band = 900, q = 1, vib, trem }) => {
+ if (!ac) return
+ const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter()
+ o.type = type; f.type = 'bandpass'; f.frequency.value = band; f.Q.value = q
+ pts.forEach(([d, hz], i) => i ? o.frequency.linearRampToValueAtTime(hz, t + d) : o.frequency.setValueAtTime(hz, t))
+ g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.05, dur * .3)); g.gain.setValueAtTime(vol, t + dur * .65); g.gain.linearRampToValueAtTime(0, t + dur)
+ const wobble = (param, [rate, depth]) => { const l = ac.createOscillator(), a = ac.createGain(); l.frequency.value = rate; a.gain.value = depth; l.connect(a).connect(param); l.start(t); l.stop(t + dur) }
+ if (vib) wobble(o.frequency, vib)
+ const out = ac.createGain(); if (trem) wobble(out.gain, trem)
+ o.connect(f).connect(g).connect(out).connect(bus); o.start(t); o.stop(t + dur + .02)
+}
+const noise = ({ at = 0, dur, band = 900, q = 1, vol = .4 }) => {
+ if (!ac) return
+ const t = ac.currentTime + at, len = Math.ceil(ac.sampleRate * dur), b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0)
+ for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len)
+ const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = band; f.Q.value = q; g.gain.value = vol
+ s.connect(f).connect(g).connect(bus); s.start(t)
+}
+const note = (hz, at, dur = .3, vol = .3) => voice({ at, pts: [[0, hz]], type: 'triangle', dur, vol, band: hz * 1.2, q: .4 })
+const sfx = {
+ cow: () => voice({ pts: [[0, 118], [.35, 158], [1.1, 104]], dur: 1.15, band: 420, q: .8, vol: .9, vib: [5, 3] }),
+ pig: () => [0, .26].forEach(at => { voice({ at, pts: [[0, 150], [.08, 260], [.18, 130]], dur: .2, band: 700, q: 1.4, vol: .8, vib: [38, 40] }); noise({ at, dur: .18, band: 650, q: 2, vol: .7 }) }),
+ sheep: () => voice({ pts: [[0, 330], [.2, 360], [.9, 290]], dur: .95, band: 1050, q: 1.2, vol: .75, vib: [8, 14], trem: [8, .5] }),
+ horse: () => voice({ pts: [[0, 620], [.18, 980], [1.1, 330]], dur: 1.15, band: 1300, q: 1, vol: .6, vib: [13, 70], trem: [13, .35] }),
+ chicken: () => [0, .16, .32, .52].forEach((at, i) => voice({ at, pts: [[0, 480], [.04, i === 3 ? 980 : 720], [i === 3 ? .28 : .09, 430]], dur: i === 3 ? .3 : .1, band: 1300, q: 1.6, vol: .7 })),
+ duck: () => [0, .24].forEach(at => voice({ at, pts: [[0, 330], [.05, 300], [.18, 215]], dur: .19, band: 1250, q: 2.4, vol: 1, vib: [30, 14] })),
+ rabbit: () => [0, .2, .4].forEach((at, i) => voice({ at, pts: [[0, 420 + i * 90], [.12, 820 + i * 90]], type: 'sine', dur: .14, band: 800, q: .5, vol: .5 })),
+ pop: () => voice({ pts: [[0, 320], [.08, 760]], type: 'sine', dur: .1, band: 600, q: .4, vol: .5 }),
+ nope: () => voice({ pts: [[0, 300], [.25, 210]], type: 'triangle', dur: .28, band: 400, q: .5, vol: .4 }),
+ munch: () => [0, .2, .4].forEach(at => noise({ at, dur: .12, band: 1500, q: .8, vol: .6 })),
+ rain: () => noise({ dur: 1.7, band: 3200, q: .5, vol: .35 }),
+ shine: () => [523, 659, 784, 1047].forEach((hz, i) => note(hz, i * .09, .35)),
+ engine: () => voice({ pts: [[0, 60], [.5, 95], [2.2, 80]], dur: 2.3, band: 260, q: .6, vol: .7, trem: [17, .5] }),
+ song: () => { const G = 392, D = 294, E = 330, A = 440, B = 494; [[G, 0], [G, 1], [G, 2], [D, 3], [E, 4], [E, 5], [D, 6], [B, 8], [B, 9], [A, 10], [A, 11], [G, 12]].forEach(([hz, i]) => note(hz, i * .24, i === 6 || i === 12 ? .5 : .24, .4)) }
+}
+// Every spoken line, by id. The recordings sit end to end in voice.mp3; CLIPS says where each one starts and how long it lasts.
+const LINES = {
+ welcome: 'Welcome to the farm! Tap the animals!', what: 'What should we do on the farm?', hungry: 'The animals are hungry! Can you feed them?',
+ night: 'Good night, farm. Shhh!', morning: 'Good morning, farm!', beep: 'Beep beep!', peep: 'Peep peep!', splish: 'Splish splash!', shine: 'Warm sunshine!',
+ water: 'Now they need water. Tap the cloud!', sun: 'Look, baby plants! Now tap the sun!',
+ p1: 'Hooray!', p2: 'You did it!', p3: 'Great job, farmer!', p4: 'Wow!', p5: 'Super farming!', newduck: 'A new baby duck came to your farm!', allducks: 'All your ducks are happy!',
+ n1: 'One!', n2: 'Two!', n3: 'Three!', n4: 'Four!', n5: 'Five!'
+}
+for (const k of names) {
+ const f = animals[k].food, many = { pumpkin: 'pumpkins', apple: 'apples', carrot: 'carrots' }[f] ?? f
+ Object.assign(LINES, { [`says-${k}`]: `The ${k} says ${animals[k].says}`, [`wants-${k}`]: `The ${k} wants ${many === f ? '' : f === 'apple' ? 'an ' : 'a '}${f}.`, [`yum-${k}`]: `Yum yum! The ${k} loves ${many}!`, [`food-${f}`]: `${f}!`,
+  [`where-${k}`]: `Where is the ${k}?`, [`found-${k}`]: `You found the ${k}!`, [`that-${k}`]: `That's the ${k}! Keep looking.` })
+}
+for (const [k, many] of crops) Object.assign(LINES, { [`grow-${k}`]: `Let's grow ${k === 'corn' ? 'corn' : many}! Tap the dirt to plant seeds.`, [`pick-${k}`]: `They grew! Pick the ${k === 'corn' ? 'corn' : many} and count!`, [`five-${k}`]: `Five ${many}!` })
+const CLIPS = {'welcome': [0.15, 3.265], 'what': [3.565, 1.818], 'hungry': [5.534, 3.128], 'night': [8.812, 2.143], 'morning': [11.105, 1.316], 'beep': [12.57, 0.813], 'peep': [13.534, 0.845], 'splish': [14.529, 1.607], 'shine': [16.285, 1.781], 'water': [18.217, 2.714], 'sun': [21.081, 3.635], 'p1': [24.865, 1.224], 'p2': [26.24, 1.351], 'p3': [27.741, 1.73], 'p4': [29.621, 1.077], 'p5': [30.847, 1.59], 'newduck': [32.588, 2.525], 'allducks': [35.263, 1.966], 'n1': [37.379, 0.762], 'n2': [38.291, 0.74], 'n3': [39.181, 0.802], 'n4': [40.132, 0.793], 'n5': [41.076, 0.865], 'says-cow': [42.09, 2.203], 'says-pig': [44.443, 2.238], 'says-sheep': [46.831, 2.171], 'says-horse': [49.153, 2.089], 'says-chicken': [51.392, 2.17], 'says-duck': [53.712, 2.231], 'says-rabbit': [56.093, 2.148], 'wants-cow': [58.391, 1.838], 'wants-pig': [60.379, 1.908], 'wants-sheep': [62.437, 1.933], 'wants-horse': [64.52, 1.812], 'wants-chicken': [66.482, 1.781], 'wants-duck': [68.413, 1.917], 'wants-rabbit': [70.481, 1.794], 'yum-cow': [72.425, 3.421], 'yum-pig': [75.996, 3.692], 'yum-sheep': [79.839, 3.544], 'yum-horse': [83.532, 3.614], 'yum-chicken': [87.296, 3.329], 'yum-duck': [90.775, 3.417], 'yum-rabbit': [94.343, 3.585], 'food-hay': [98.078, 0.731], 'food-pumpkin': [98.959, 0.892], 'food-clover': [100.002, 0.931], 'food-apple': [101.083, 0.761], 'food-corn': [101.994, 0.804], 'food-peas': [102.948, 0.893], 'food-carrot': [103.991, 0.791], 'where-cow': [104.932, 1.59], 'where-pig': [106.672, 1.576], 'where-sheep': [108.398, 1.52], 'where-horse': [110.067, 1.65], 'where-chicken': [111.867, 1.508], 'where-duck': [113.525, 1.468], 'where-rabbit': [115.144, 1.583], 'found-cow': [116.876, 1.546], 'found-pig': [118.573, 1.512], 'found-sheep': [120.235, 1.478], 'found-horse': [121.863, 1.619], 'found-chicken': [123.633, 1.527], 'found-duck': [125.309, 1.44], 'found-rabbit': [126.899, 1.59], 'that-cow': [128.639, 2.565], 'that-pig': [131.354, 2.497], 'that-sheep': [134.001, 2.349], 'that-horse': [136.5, 2.415], 'that-chicken': [139.065, 2.422], 'that-duck': [141.637, 2.318], 'that-rabbit': [144.105, 2.448], 'grow-carrot': [146.702, 4.249], 'grow-tomato': [151.102, 4.149], 'grow-corn': [155.4, 4.068], 'grow-pumpkin': [159.618, 4.158], 'pick-carrot': [163.926, 3.181], 'pick-tomato': [167.258, 3.432], 'pick-corn': [170.84, 3.139], 'pick-pumpkin': [174.129, 3.33], 'five-carrot': [177.609, 1.358], 'five-tomato': [179.117, 1.31], 'five-corn': [180.577, 1.622], 'five-pumpkin': [182.348, 1.522]}
+let clips = null, talkTimer, speaking = [], turn = 0
+const clipsReady = fetch('voice.mp3').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer() }).then(b => new OfflineAudioContext(1, 1, 44100).decodeAudioData(b)).then(b => { clips = b }, () => {})
+const hush = () => { turn++; clearTimeout(talkTimer); speaking.forEach(s => { try { s.stop() } catch {} }); speaking = []; window.speechSynthesis?.cancel() }
+// Backup only: the computer's own voice, when the recordings can't load.
+const robot = text => {
+ if (!window.speechSynthesis) return
+ const u = new SpeechSynthesisUtterance(text), all = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang))
+ u.voice = ['Ava', 'Zoe', 'Samantha', 'Allison', 'Google US English', 'Aria', 'Jenny'].map(n => all.find(v => v.name.includes(n))).find(Boolean) ?? all[0] ?? null
+ u.lang = 'en-US'; u.rate = .88; u.pitch = 1.15; speechSynthesis.speak(u)
+}
+const talk = (ids, wait = 0) => {
+ hush(); if (muted) return
+ const mine = turn, list = [ids].flat()
+ talkTimer = setTimeout(async () => {
+  await clipsReady
+  if (mine !== turn || muted) return
+  if (!clips || !ac) return robot(list.map(id => LINES[id]).join(' '))
+  let t = ac.currentTime + .02
+  speaking = list.map(id => { const [at, len] = CLIPS[id], s = ac.createBufferSource(); s.buffer = clips; s.connect(ac.destination); s.start(t, at, len); t += len + .1; return s })
+ }, wait)
+}
+
+/* ---------- Motion ---------- */
+const inner = g => g?.querySelector('.b')
+const anim = (g, frames, ms, more = {}) => inner(g)?.animate(frames, { duration: ms, easing: 'ease-out', ...more })
+const jump = g => anim(g, ['scale(1)', 'scale(1.14,.82)', 'translateY(-52px) scale(.93,1.1)', 'translateY(0) scale(1.12,.88)', 'scale(1)'].map(transform => ({ transform })), 620)
+const shake = g => anim(g, [0, -7, 7, -5, 5, 0].map(d => ({ transform: `rotate(${d}deg)` })), 460)
+const place = (g, x, y, s) => { g._p = { x, y, s }; g.setAttribute('transform', `translate(${x} ${y}) scale(${s})`) }
+const fly = (g, x, y, s, ms, done, arc = 0) => {
+ const a = g._p, from = performance.now()
+ const step = now => { if (!g.isConnected) return; const k = Math.min(1, (now - from) / ms), e = 1 - (1 - k) ** 3
+  place(g, a.x + (x - a.x) * e, a.y + (y - a.y) * e - Math.sin(k * Math.PI) * arc, a.s + (s - a.s) * e); k < 1 ? requestAnimationFrame(step) : done?.() }
+ requestAnimationFrame(step)
+}
+const spawn = (html, x, y, frames, ms) => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('transform', `translate(${x} ${y})`); g.innerHTML = `<g class="b">${html}</g>`; fx.append(g); inner(g).animate(frames, { duration: ms, easing: 'ease-out', fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove()); return g }
+const heart = f => path('M0 16C-34-8-18-32 0-16C18-32 34-8 0 16z', f)
+const star = f => path('M0-24L7-8L24-7L11 4L15 21L0 12L-15 21L-11 4L-24-7L-7-8z', f)
+const burst = (x, y, art, n = 7) => { for (let i = 0; i < (calm ? 2 : n); i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * .42; spawn(art(pick(['#ff5a6e', '#ffc928', '#fff'])), x, y, [{ transform: 'scale(.3)', opacity: 1 }, { transform: `translate(${Math.cos(a) * 130}px,${Math.sin(a) * 130}px) scale(1.3)`, opacity: 1, offset: .7 }, { transform: `translate(${Math.cos(a) * 150}px,${Math.sin(a) * 120}px) scale(.6)`, opacity: 0 }], 1000) } }
+const confetti = () => { if (!calm) for (let i = 0; i < 44; i++) spawn(box(-9, -14, 18, 28, 4, pick(['#ff5a6e', '#ffc928', '#37b3e6', '#fff', '#8c5bd6'])), Math.random() * 1600, -60, [{ transform: 'none' }, { transform: `translate(${Math.random() * 200 - 100}px,1050px) rotate(${Math.random() * 1400 - 700}deg)` }], 2200 + Math.random() * 1600) }
+
+/* ---------- Game flow ---------- */
+let run = 0, now = 'home', acts = {}, drop = null, state = {}
+const later = (ms, fn) => { const mine = run; setTimeout(() => mine === run && fn(), ms) }
+let ducklings = 0
+try { ducklings = Math.min(10, Math.max(0, parseInt(localStorage.getItem('sunny-farm-ducklings')) || 0)) } catch {}
+let idleTimer, helper = null
+// After a quiet spell, show the way with a pointing hand.
+const nudge = (ms = 7000) => { clearTimeout(idleTimer); const mine = run; idleTimer = setTimeout(() => { if (mine === run && helper) { helper(); nudge() } }, ms) }
+const pointAt = (x, y, x2 = x, y2 = y) => { const dx = x2 - x, dy = y2 - y; const hand = dx || dy ? spawn(handArt(), x, y, [{ transform: 'none', opacity: 0 }, { transform: 'none', opacity: 1, offset: .2 }, { transform: `translate(${dx}px,${dy}px)`, opacity: 1, offset: .8 }, { transform: `translate(${dx}px,${dy}px)`, opacity: 0 }], 2400) : spawn(handArt(), x, y, [{ transform: 'translateY(50px)', opacity: 0 }, { transform: 'translateY(36px)', opacity: 1 }, { transform: 'none', opacity: 1 }, { transform: 'translateY(36px)', opacity: 1 }, { transform: 'none', opacity: 1 }, { transform: 'translateY(50px)', opacity: 0 }], 2200); hand.classList.add('hand') }
+const go = where => {
+ run++; now = where; drags.clear(); drop = null; helper = null; clearTimeout(idleTimer); fx.innerHTML = ''; stage.classList.remove('night')
+ ui.innerHTML = where === 'home' ? '' : put(88, 88, 1.1, homeArt(), btn('home', 'Back to the farm'))
+ scenes[where](); scene.animate([{ opacity: 0 }, { opacity: 1 }], 260)
+}
+const praise = () => pick(['p1', 'p2', 'p3', 'p4', 'p5'])
+const party = next => {
+ helper = null
+ const isNew = ducklings < 10; if (isNew) { ducklings++; try { localStorage.setItem('sunny-farm-ducklings', ducklings) } catch {} }
+ confetti(); sfx.song(); talk([praise(), isNew ? 'newduck' : 'allducks'], 300)
+ spawn(`<g transform="scale(1.5)">${animals.duck.draw()}</g>`, 800, 620, [{ transform: 'scale(0)' }, { transform: 'scale(1.15)', offset: .12 }, { transform: 'scale(1)', offset: .18 }, { transform: 'translateY(-60px)', offset: .3 }, { transform: 'none', offset: .4 }, { transform: 'translateY(-60px)', offset: .52 }, { transform: 'none', offset: .62 }, { transform: 'none', offset: .9 }, { transform: 'scale(0)' }], 3900)
+ later(4600, next)
+}
+const animalAct = (g, k) => { jump(g); sfx[k](); const p = g.getAttribute('transform').match(/-?[\d.]+/g).map(Number); burst(p[0], p[1] - animals[k].h * p[2], heart, 3); talk(`says-${k}`, 1000) }
+
+const scenes = {
+ home () {
+  const herd = [['horse', 640, 560, .92], ['sheep', 850, 562, .8], ['cow', 455, 672, 1.02], ['chicken', 760, 682, .72], ['pig', 1030, 692, .92], ['rabbit', 178, 690, .74]]
+  const sign = (x, act, word, art) => put(x, 802, 1, box(-146, -76, 292, 160, 26, '#74401b') + box(-146, -86, 292, 160, 26, '#a8642f') + box(-134, -74, 268, 136, 18, '#ffe9b8') + art + `<text x="52" y="14" font-size="54" fill="#7a3a12">${word}</text>`, btn(act, word))
+  scene.innerHTML = land() +
+   put(700, 120, .9, cloudArt(), btn('cloud', 'Cloud'), 'bob') + put(980, 210, .6, cloudArt(), btn('cloud', 'Cloud'), 'bob') + tree(60, 500, 1) + tree(1500, 470, 1.1) + tree(590, 440, .6) +
+   put(300, 520, 1, barn(), btn('barn', 'Barn')) + put(1085, 462, .8, tractor(), btn('tractor', 'Tractor')) +
+   `<g class="off">${el(1345, 600, 236, 84, '#d9c68a')}${el(1345, 596, 220, 74, 'url(#water)')}${line('M1200 590h60M1400 640h70M1430 560h50', '#c9f1fa', 5)}</g>` +
+   put(1390, 588, .74, animals.duck.draw(), btn('pet', 'duck', 'data-k="duck"'), 'bob') +
+   Array.from({ length: ducklings }, (_, i) => put(1192 + (i % 5) * 66 + (i > 4 ? 26 : 0), i > 4 ? 648 : 614, .33, animals.duck.draw(), btn('baby', 'baby duck'), 'bob')).join('') +
+   herd.map(([k, x, y, s]) => put(x, y, s, animals[k].draw(), btn('pet', k, `data-k="${k}"`), 'idle')).join('') +
+   `<rect class="nightonly" x="-3000" y="-2600" width="7600" height="6000" fill="#141b52" style="fill-opacity:.42"/>` +
+   `<g ${btn('sky', 'Day and night')} transform="translate(1240 140)"><g class="b">${`<g class="dayonly">${sunArt()}</g>`}<g class="nightonly">${blob(0, 0, 74, 74, '#fff3c4', '#e2cf92')}${el(-22, -18, 13, 11, '#e9d9a4')}${el(20, 20, 17, 14, '#e9d9a4')}${el(24, -30, 8, 7, '#e9d9a4')}</g></g></g>` +
+   sign(400, 'feed', 'Feed', `<g transform="translate(-80 -6) scale(.72)">${foods.apple.draw()}</g>`) +
+   sign(800, 'find', 'Find', `<g transform="translate(-74 56) scale(.54)">${animals.rabbit.draw()}</g>`) +
+   sign(1200, 'grow', 'Grow', `<g transform="translate(-80 -4) scale(.74)">${foods.carrot.draw()}</g>`)
+  let night = false, busy = false
+  acts = {
+   pet: g => animalAct(g, g.dataset.k),
+   baby: g => { jump(g); voice({ pts: [[0, 900], [.08, 1300], [.16, 1000]], type: 'triangle', dur: .18, band: 1200, q: .6, vol: .5 }); talk('peep', 350) },
+   cloud: g => { sfx.pop(); jump(g) },
+   sky: g => { night = !night; stage.classList.toggle('night', night); jump(g); sfx.shine(); talk(night ? 'night' : 'morning', 400) },
+   barn: g => { g.querySelectorAll('.door').forEach(d => { const x = d.dataset.d * 78; d.animate([{ transform: `translate(${x}px,0) scaleX(1)` }, { transform: `translate(${x}px,0) scaleX(.18)`, offset: .12 }, { transform: `translate(${x}px,0) scaleX(.18)`, offset: .88 }, { transform: `translate(${x}px,0) scaleX(1)` }], 3300) }); if (busy) return; busy = true; later(3300, () => { busy = false }); sfx.song(); [0, 960, 1920, 2880].forEach(t => later(t, () => scene.querySelectorAll('[data-k]').forEach(jump))) },
+   tractor: g => { if (g._go) return; g._go = 1; sfx.engine(); talk('beep', 300); inner(g).animate([{ transform: 'none' }, { transform: 'translateX(-2600px)', offset: .5 }, { transform: 'translateX(2600px)', offset: .5001 }, { transform: 'none' }], { duration: 5200, easing: 'linear' }).finished.then(() => { g._go = 0 }, () => {}) },
+   feed: () => go('feed'), find: () => go('find'), grow: () => go('grow')
+  }
+  if ($('start').hidden) later(300, () => talk('what'))
+  helper = () => [400, 800, 1200].forEach((x, i) => later(i * 500, () => pointAt(x + 30, 830)))
+ },
+
+ feed () {
+  const trio = shuffle(names.filter(k => !(state.fed ?? []).includes(k))).slice(0, 3); state.fed = trio
+  const xs = [350, 800, 1250], guests = trio.map((k, i) => ({ k, x: xs[i], fed: false }))
+  const tray = shuffle(trio.map((k, i) => ({ food: animals[k].food, i })))
+  scene.innerHTML = land() + tree(40, 480, 1.1) + tree(1570, 480, 1.2) + fence(520) +
+   guests.map((q, i) => put(q.x, 612, 1.5, animals[q.k].draw(), btn('guest', q.k, `data-i="${i}"`), 'idle')).join('') +
+   guests.map((q, i) => put(q.x + 118, 138, 1, el(-62, 104, 12, 12, '#fff') + el(-44, 82, 18, 16, '#fff') + el(4, 6, 98, 86, '#cfe6ea') + el(0, 0, 98, 86, '#fff') + `<g class="want">${foods[animals[q.k].food].draw()}</g>`, `id="bub${i}" class="off"`, 'pulse')).join('') +
+   `<g class="off">${box(-3000, 690, 7600, 3000, 0, '#8a4f24')}${box(-3000, 690, 7600, 150, 0, '#b8743a')}${box(-3000, 690, 7600, 14, 0, '#d79655')}${line('M80 740h300M620 812h260M1040 744h380M1200 806h200', '#a3632f', 6)}</g>` +
+   tray.map((t, n) => put(xs[n], 780, 1.32, el(6, 48, 66, 12, '#7a431c', 'opacity=".35"') + foods[t.food].draw() + el(0, 0, 84, 74, 'transparent'), btn('food', foods[t.food].say, `data-i="${t.i}"`))).join('')
+  const foodEls = [...scene.querySelectorAll('[data-a=food]')], guestEls = [...scene.querySelectorAll('[data-a=guest]')]
+  foodEls.forEach((g, n) => { place(g, xs[n], 780, 1.32); g._home = xs[n] })
+  const ask = q => talk(`wants-${q.k}`)
+  const eat = (g, i) => {
+   const q = guests[i]; if (q.fed) return
+   q.fed = true; g.classList.add('off'); g.removeAttribute('tabindex')
+   fly(g, q.x - 95, 612 - animals[q.k].h * .8, .7, 260, () => { sfx.munch(); fly(g, q.x - 95, 612 - animals[q.k].h * .76, .02, 600, () => g.remove()) })
+   later(500, () => { jump(guestEls[i]); burst(q.x - 40, 330, heart); $('bub' + i).querySelector('.want').innerHTML = `<g transform="scale(2.4)">${heart('#ff5a6e')}</g>` })
+   later(900, () => sfx[q.k]()); talk(`yum-${q.k}`, 1100)
+   if (guests.every(p => p.fed)) later(4500, () => party(() => go('feed'))); else nudge(9000)
+  }
+  const home = g => fly(g, g._home, 780, 1.32, 380)
+  drop = (g, moved, key) => {
+   const i = +g.dataset.i
+   if (key) return eat(g, i)
+   if (!moved) { place(g, g._home, 780, 1.32); jump(g); sfx.pop(); talk(`food-${animals[guests[i].k].food}`); if (!guests[i].fed) { shake(guestEls[i]) } return }
+   const { x, y } = g._p, hit = y < 660 ? guests.map((q, n) => ({ n, d: Math.abs(q.x - x) })).sort((a, b) => a.d - b.d)[0] : null
+   if (!hit || hit.d > 235) return home(g)
+   if (hit.n === i) return eat(g, i)
+   home(g); if (!guests[hit.n].fed) { sfx.nope(); shake(guestEls[hit.n]); ask(guests[hit.n]) }
+  }
+  acts = { home: () => go('home'), food: () => {}, guest: g => { const q = guests[g.dataset.i]; jump(g); sfx[q.k](); if (!q.fed) { hush(); later(850, () => !q.fed && ask(q)) } } }
+  helper = () => { const g = foodEls.find(f => f.isConnected && !guests[f.dataset.i].fed); if (g && !drags.size) pointAt(g._home, 790, guests[g.dataset.i].x - 60, 440) }
+  later(300, () => talk('hungry')); later(1600, () => helper()); nudge(9000)
+ },
+
+ find () {
+  const who = shuffle(names).slice(0, 4), xs = [220, 610, 1000, 1390], base = 760, top = 250
+  const covers = shuffle([
+   path('M-168 0Q-190-150-124-214Q0-300 124-214Q190-150 168 0z', '#d99a1f') + path('M-168 0Q-190-150-124-214Q-20-290 84-226Q146-140 122 0z', '#f6c945') + [-110, -60, -10, 40].map((x, i) => line(`M${x} ${-40 - i % 2 * 60}l22-34M${x + 40} ${-120 + i % 2 * 50}l-14-34`, '#dba126', 7)).join(''),
+   [[-96, -70, 78], [96, -70, 78], [-54, -150, 80], [58, -150, 80], [0, -186, 72], [0, -80, 100]].map(([x, y, r]) => blob(x, y, r, r, '#4fa844', '#328138')).join('') + box(-150, -40, 300, 40, 20, '#328138') + [[-80, -110], [30, -180], [84, -84], [-10, -70], [-40, -200]].map(([x, y]) => el(x, y, 13, 13, '#f0506b') + el(x - 4, y - 4, 4, 4, '#ffc0c8')).join(''),
+   box(-155, -250, 310, 250, 10, '#8a5128') + [0, 1, 2, 3].map(i => box(-155, -248 + i * 62, 300, 54, 6, i % 2 ? '#c98544' : '#d6924f')).join('') + box(-155, -250, 40, 250, 6, '#a8642f') + box(115, -250, 40, 250, 6, '#935424') + line('M-104-30L104-220', '#a8642f', 30),
+   line('M4-236q-4-34 28-44', '#5b8a2e', 28) + el(-92, -118, 78, 114, '#e57312') + el(98, -118, 76, 114, '#c45508') + el(4, -122, 92, 126, '#f98f22') + line('M-66-196q-26 76 0 158M80-196q26 76 0 158', '#cf6410', 8) + el(-34, -176, 14, 26, '#ffb968', 'transform="rotate(18 -34 -176)"')
+  ])
+  scene.innerHTML = `<defs>${xs.map((x, i) => `<clipPath id="hole${i}"><path d="M${x - 200}-400h400V536h-72V${base - 4}h-256V536h-72z"/></clipPath>`).join('')}</defs>` + land() + put(1180, 500, .8, barn(), 'class="off"') + tree(1500, 500, 1) + tree(80, 490, 1.1) + fence(560) +
+   xs.map((x, i) => `<g class="off">${el(x + 14, base, 190, 24, '#1d4a1a', 'opacity=".2"')}</g><g clip-path="url(#hole${i})" class="off"><g class="up">${put(x + 26, 0, 1.2, animals[who[i]].draw())}</g></g>${put(x, base, 1, covers[i], btn('spot', 'Hiding place', `data-i="${i}"`))}`).join('') + `<g id="card"></g>`
+  const ups = [...scene.querySelectorAll('.up')], spots = [...scene.querySelectorAll('[data-a=spot]')]
+  const heights = who.map(k => animals[k].h * 1.2), found = new Set(), busy = new Set()
+  const low = i => base - top + heights[i] - 34, high = i => Math.min(base - 4, base - top + heights[i] * .28)
+  const slide = (i, from, to, ms) => ups[i].animate([{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }], { duration: ms, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'forwards' })
+  ups.forEach((u, i) => { u.style.transform = `translateY(${low(i)}px)` })
+  let want
+  const ask = () => {
+   want = pick(who.map((_, i) => i).filter(i => !found.has(i))); const k = who[want]
+   $('card').innerHTML = put(800, 118, 1, box(-250, -92, 500, 196, 34, '#74401b') + box(-250, -102, 500, 196, 34, '#a8642f') + box(-236, -88, 472, 168, 26, '#ffe9b8') + `<g transform="translate(-118 68) scale(${142 / animals[k].h})">${animals[k].draw()}</g><text x="98" y="-18" font-size="42" fill="#7a3a12">Find the</text><text x="98" y="44" font-size="66" fill="#7a3a12">${k}</text>`, btn('again', `Find the ${k}`))
+   jump($('card').firstElementChild); sfx[k](); talk(`where-${k}`, 1000); nudge(9000)
+  }
+  acts = {
+   home: () => go('home'), again: g => { jump(g); sfx[who[want]](); talk(`where-${who[want]}`, 1000) },
+   spot: g => {
+    const i = +g.dataset.i, k = who[i]; shake(g)
+    if (found.has(i)) { sfx[k](); return }
+    if (busy.has(i) || want == null) return
+    busy.add(i); slide(i, low(i), high(i), 420); sfx.pop(); later(200, () => sfx[k]())
+    if (i === want) {
+     found.add(i); want = null; helper = null; burst(xs[i], 420, star); talk(`found-${k}`, 900)
+     later(3000, () => { helper = hint; found.size === 4 ? party(() => go('find')) : ask() })
+    } else { talk(`that-${k}`, 900); later(2600, () => { slide(i, high(i), low(i), 420); busy.delete(i) }); nudge(9000) }
+   }
+  }
+  const hint = () => { if (want != null) { shake(spots[want]); pointAt(xs[want], base - 130) } }
+  helper = hint; later(500, ask)
+ },
+
+ grow () {
+  state.crop = ((state.crop ?? -1) + 1) % crops.length
+  const [k] = crops[state.crop], xs = [210, 440, 670, 900, 1130], y = 690
+  scene.innerHTML = land() + tree(1540, 480, 1.1) + put(1330, 490, .62, barn(), 'class="off"') + fence(540) + `<g class="off">${path('M-3000 640Q700 590 4600 640V3000H-3000z', '#8d5a34')}${[700, 770, 840, 910, 980].map((r, i) => line(`M-3000 ${r + 30}Q700 ${r - 6} 4600 ${r + 30}`, i % 2 ? '#7c4d2b' : '#9d6840', 12)).join('')}</g>` +
+   put(470, 170, 1.25, cloudArt('#f2f8fb', '#bcd3df') + eyes(0, -8, 22, 7) + line('M-14 14q14 12 28 0', '#6d8896', 5), btn('cloud', 'Rain cloud')) + put(1130, 165, 1.1, sunArt(), btn('sun', 'Sun')) +
+   xs.map((x, i) => put(x, y, 1, `<g class="plant"></g>` + path('M-88 34Q-70-26 0-28Q70-26 88 34Q0 56-88 34z', '#6b3f22') + path('M-76 20Q-60-21 0-21Q42-21 62 2Q24-9-12-3Q-50 4-76 20z', '#84512e') + `<g class="top"></g>` + el(0, -20, 100, 90, 'transparent'), btn('plot', 'Garden plot', `data-i="${i}"`))).join('') +
+   `<g class="off" id="basketBack">${el(1400, 730, 126, 34, '#6e3f1c')}</g><g id="pile"></g><g class="off">${path('M1272 728q128 56 256 0l-24 124q-104 34-208 0z', '#c98544')}${path('M1440 750q50-6 88-22l-24 124q-20 8-50 12z', '#a8642f')}${line('M1282 770q118 48 236 0M1290 812q110 42 220 0', '#a8642f', 8)}</g><text id="count" x="800" y="400" font-size="250" fill="#fff" stroke="#7a3a12" stroke-width="22" paint-order="stroke" opacity="0"></text>`
+  const plots = [...scene.querySelectorAll('[data-a=plot]')], cloud = scene.querySelector('[data-a=cloud]'), sun = scene.querySelector('[data-a=sun]')
+  let step = 'plant', done = new Set()
+  const pulse = (g, on) => inner(g).classList.toggle('pulse', on)
+  const next = (name, line, ms = 0) => later(ms, () => { step = name; done = new Set(); pulse(cloud, name === 'rain'); pulse(sun, name === 'sun'); talk(line); later(1500, () => step === name && done.size === 0 && helper?.()); nudge(8000) })
+  const grownUp = () => k === 'carrot' ? put(0, -52, 1.25, foods.carrot.draw()) : k === 'pumpkin' ? put(0, -56, 1.15, foods.pumpkin.draw()) : line('M0 0Q-12-70 0-140', '#3f9a3a', 14) + leaf(-2, -30, -62, 74) + leaf(0, -48, 62, 74) + put(0, -150, 1.05, foods[k].draw())
+  const sprouts = html => plots.forEach((g, i) => later(i * 130, () => { const p = g.querySelector('.plant'); p.innerHTML = html(); p.animate([{ transform: 'scale(.1)' }, { transform: 'scale(1.12)', offset: .7 }, { transform: 'scale(1)' }], { duration: 600, easing: 'ease-out' }); sfx.pop() }))
+  acts = {
+   home: () => go('home'),
+   plot: g => {
+    const i = +g.dataset.i
+    if (step === 'plant' && !done.has(i)) {
+     done.add(i); sfx.pop(); jump(g); g.querySelector('.top').innerHTML = [-22, 0, 22].map(x => el(x, -8 - (x ? 0 : 5), 8, 10, '#f7d98a')).join(''); nudge(7000)
+     if (done.size === 5) { step = ''; next('rain', 'water', 700) }
+    } else if (step === 'pick' && !done.has(i)) {
+     done.add(i); const n = done.size; g.querySelector('.plant').innerHTML = ''; jump(g); sfx.pop(); note([392, 440, 494, 523, 587][n - 1], .05, .4)
+     $('pile').insertAdjacentHTML('beforeend', put(xs[i], y - 90, 1, foods[k].draw(), 'class="off"')); const f = $('pile').lastElementChild; place(f, xs[i], y - 90, 1); fly(f, 1320 + (n - 1) * 40, n % 2 ? 715 : 690, .8, 650, null, 200)
+     const c = $('count'); c.textContent = n; c.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .75 }, { opacity: 0 }], 1500); talk(`n${n}`); nudge(7000)
+     if (n === 5) { step = ''; helper = null; later(1500, () => talk(`five-${k}`)); later(3200, () => party(() => go('grow'))) }
+    } else { shake(g); if (step === 'rain' || step === 'sun') helper?.() }
+   },
+   cloud: g => {
+    jump(g); sfx.rain()
+    if (!calm) for (let i = 0; i < 46; i++) spawn(line('M0 0v26', '#3d9fdc', 7), 120 + Math.random() * 1120, 250, [{ transform: 'none', opacity: 0 }, { transform: `translateY(${Math.random() * 120}px)`, opacity: 1, offset: .15 }, { transform: 'translateY(420px)', opacity: .9 }], 700 + Math.random() * 1000)
+    if (step === 'rain') { step = ''; pulse(g, false); talk('splish', 200); later(1200, () => { plots.forEach(p => { p.querySelector('.top').innerHTML = '' }); sprouts(() => line('M0 0v-46', '#3f9a3a', 9) + leaf(0, -40, -58, 46, '#5cba48') + leaf(0, -40, 58, 46)) }); next('sun', 'sun', 3000) }
+   },
+   sun: g => {
+    jump(g); sfx.shine()
+    if (step === 'sun') { step = ''; pulse(g, false); talk('shine', 200); later(700, () => sprouts(grownUp)); next('pick', `pick-${k}`, 2600) }
+   }
+  }
+  helper = () => { const open = xs.findIndex((_, i) => !done.has(i)); step === 'rain' ? pointAt(470, 190) : step === 'sun' ? pointAt(1130, 190) : (step === 'plant' || step === 'pick') && open >= 0 && pointAt(xs[open], y - 10) }
+  next('plant', `grow-${k}`, 300)
+ }
+}
+
+/* ---------- Touch. Every finger is tracked on its own, so a resting palm does no harm. ---------- */
+const drags = new Map()
+const toStage = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(stage.getScreenCTM().inverse())
+stage.addEventListener('pointerdown', e => {
+ e.preventDefault(); wake(); fx.querySelectorAll('.hand').forEach(h => h.remove())
+ const g = e.target.closest('[data-a]'), p = toStage(e)
+ if (!g) { spawn(star('#fff6c8'), p.x, p.y, [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(1.8) rotate(50deg)', opacity: 0 }], 500); return }
+ if (g.dataset.a === 'food') {
+  if (g.classList.contains('off') || [...drags.values()].some(d => d.g === g)) return
+  g.parentNode.append(g); drags.set(e.pointerId, { g, dx: g._p.x - p.x, dy: g._p.y - p.y, sx: e.clientX, sy: e.clientY, moved: false }); sfx.pop(); return
+ }
+ acts[g.dataset.a]?.(g)
+})
+addEventListener('pointermove', e => { const d = drags.get(e.pointerId); if (!d) return; const p = toStage(e); d.moved ||= Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 14; if (d.moved) place(d.g, p.x + d.dx, p.y + d.dy - 20, 1.5) })
+const release = e => { const d = drags.get(e.pointerId); if (!d) return; drags.delete(e.pointerId); drop?.(d.g, d.moved, false) }
+addEventListener('pointerup', release); addEventListener('pointercancel', release)
+stage.addEventListener('keydown', e => { if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return; const g = e.target.closest('[data-a]'); if (!g) return; e.preventDefault(); wake(); g.dataset.a === 'food' ? drop?.(g, true, true) : acts[g.dataset.a]?.(g) })
+for (const t of ['contextmenu', 'dragstart', 'selectstart', 'gesturestart']) addEventListener(t, e => e.preventDefault())
+addEventListener('wheel', e => e.preventDefault(), { passive: false })
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false })
+document.addEventListener('visibilitychange', () => { if (document.hidden) { window.speechSynthesis?.cancel(); ac?.suspend() } else ac?.resume() })
+
+$('start').addEventListener('click', () => { wake(); $('start').hidden = true; sfx.shine(); talk('welcome', 350); nudge(12000) })
+$('mute').addEventListener('click', () => { muted = !muted; wake(); if (bus) bus.gain.value = muted ? 0 : .55; if (muted) hush(); $('mute').setAttribute('aria-pressed', muted) })
+$('full').addEventListener('click', () => { const r = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); r?.catch?.(() => {}) })
+window.speechSynthesis?.getVoices()
+go('home')
+}
+</script>
+</body>
+</html>

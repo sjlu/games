@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tiny Tracks</title>
+<meta name="description" content="A train track game for little kids. Fix the track to bring eight animals home, or draw your own track with a finger and drive the train. Every instruction is spoken.">
+<meta name="theme-color" content="#3f9a41">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tiny Tracks">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light;--grass:#79c257;--ink:#16324f;--box:#ffcf3f;--red:#e5382c;--go:#1c9c4b}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--grass);color:var(--ink);font:600 17px/1.3 "Baloo 2","Arial Rounded MT Bold",ui-rounded,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:5px solid var(--ink);outline-offset:3px}
+svg{display:block}
+#app,#menu,#game{height:100%}
+#menu{position:relative;overflow:hidden;background:#8ed4f2}
+#poster{position:absolute;inset:0;width:100%;height:100%}
+.menuTop{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;gap:clamp(8px,2.4vh,24px);padding:clamp(8px,3vh,40px) 16px}
+h1{margin:0;font-weight:800;font-size:clamp(34px,8.5vh,76px);line-height:1;color:var(--ink)}
+#play{width:clamp(110px,26vh,190px);aspect-ratio:1;border-radius:50%;background:var(--red);box-shadow:0 10px 0 #a8231a;animation:pulse 1.6s ease-in-out infinite}
+#cards{display:flex;gap:clamp(12px,3vw,36px);justify-content:center;width:100%}
+#cards button{width:min(42vw,34vh,250px);border-radius:28px;background:#fff;box-shadow:0 9px 0 rgba(22,50,79,.28);padding:6px 8px 10px;font-size:clamp(16px,2.6vh,23px);line-height:1.15}
+#cards svg{width:100%;height:auto}
+#friends{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:640px}
+#friends button{width:clamp(48px,9.5vh,70px);aspect-ratio:1;border-radius:50%;background:#ffffffc9;position:relative}
+#friends button.home{background:var(--box)}
+#friends button.home::after{content:"";position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:50%;background:var(--go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10l4 4 6-8' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E")}
+#game{display:flex;flex-direction:column}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#4f9a41}
+#board{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}
+.round{position:absolute;top:10px;width:60px;height:60px;border-radius:50%;background:#fff;box-shadow:0 5px 0 rgba(22,50,79,.3);z-index:2}
+.round svg{width:62%;margin:auto}
+body.novoice #again::after{content:"";position:absolute;left:12%;top:46%;width:76%;height:8%;border-radius:4px;background:var(--red);transform:rotate(45deg)}
+#homeBtn{left:10px}#again{right:10px}
+#caption{position:absolute;top:14px;left:50%;transform:translateX(-50%);max-width:calc(100% - 164px);width:max-content;margin:0;padding:7px 18px;border-radius:22px;background:#fff;text-align:center;text-wrap:balance;pointer-events:none;opacity:0;transition:opacity .2s}
+#caption.on{opacity:1}
+#tray{flex:none;background:var(--box);border-top:8px solid #e5a81c;padding:12px 12px max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:14px;min-height:min(172px,25vh);touch-action:none}
+.piece{width:min(27vw,19vh,136px);aspect-ratio:1;border-radius:22px;background:#fff;box-shadow:0 7px 0 #d79a14;touch-action:none;padding:7px}
+.piece svg{width:100%;pointer-events:none}
+.piece.hint{animation:wiggle .5s ease-in-out infinite}
+.piece.away{opacity:.25}
+.big{height:min(19vh,128px);aspect-ratio:2.1;border-radius:34px;background:var(--go);box-shadow:0 8px 0 #0f6b31;animation:pulse 1.3s ease-in-out infinite}
+.big svg{height:100%;margin:auto}
+#ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:9}
+#ghost svg{width:100%;height:100%;filter:drop-shadow(0 6px 0 rgba(22,50,79,.25))}
+#tray.tools{display:grid;grid-template-columns:repeat(8,minmax(0,84px)) minmax(0,170px);gap:10px;min-height:0}
+.tool{aspect-ratio:1;border-radius:18px;background:#fff;box-shadow:0 5px 0 #d79a14;padding:5px;touch-action:manipulation}
+.tool svg{width:100%;height:100%;pointer-events:none}
+.tool.on{background:var(--ink);box-shadow:0 5px 0 #0a1b2c}
+.tool.act{background:#ffeab0}
+.tool.go{aspect-ratio:auto;height:100%;background:var(--go);box-shadow:0 5px 0 #0f6b31}
+.tool.go.stop{background:var(--red);box-shadow:0 5px 0 #a8231a}
+.glow{animation:glow 1s ease-in-out infinite}
+.puff{animation:puff 1.3s ease-out forwards;transform-box:fill-box;transform-origin:center}
+.pop{animation:pop .35s ease-out;transform-box:fill-box;transform-origin:center}
+.bit{animation:fall 2.4s ease-in forwards}
+@keyframes pulse{50%{transform:scale(1.06)}}
+@keyframes wiggle{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes glow{50%{opacity:.45}}
+@keyframes puff{from{opacity:.95}to{opacity:0;transform:translateY(-46px) scale(2.3)}}
+@keyframes pop{0%{transform:scale(.6)}65%{transform:scale(1.12)}}
+@keyframes fall{0%{transform:translateY(-140px)}80%{opacity:1}100%{transform:translateY(720px) rotate(620deg);opacity:0}}
+@media(max-width:640px) and (orientation:portrait){
+  #tray.tools{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+  .tool{aspect-ratio:1.15}
+  .tool.go{grid-column:span 2}
+  .round{width:52px;height:52px}
+  #caption{font-size:16px;max-width:calc(100% - 136px);padding:6px 14px}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #game{flex-direction:row}
+  #tray{flex-direction:column;border-top:0;border-left:8px solid #e5a81c;min-width:132px;padding:8px}
+  .piece{width:min(27vh,110px)}
+  .big{height:80px;aspect-ratio:1.35}
+  #tray.tools{grid-template-columns:repeat(2,58px);gap:7px;align-content:center}
+  .tool.go{grid-column:span 2;height:56px;aspect-ratio:auto}
+  #cards button{width:auto;height:44vh}
+  #cards svg{height:calc(100% - 26px);width:auto;margin:auto}
+  .round{width:50px;height:50px}
+  #friends{background:#fff;border-radius:40px;padding:5px 12px;flex-wrap:nowrap}
+  #friends button{width:44px}
+}
+@media(prefers-reduced-motion:reduce){#play,.big,.piece.hint,.glow,.pop,.puff,.bit{animation:none}.piece.hint{box-shadow:0 0 0 7px var(--go)}.bit,.puff{display:none}}
+</style>
+</head>
+<body>
+<main id="app">
+  <section id="menu">
+    <svg id="poster" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+    <div class="menuTop">
+      <h1>Tiny Tracks</h1>
+      <button id="play" aria-label="Play"><svg viewBox="0 0 100 100"><path d="M36 24 Q36 16 43 20 L80 44 Q87 50 80 56 L43 80 Q36 84 36 76Z" fill="#fff"/></svg></button>
+      <div id="cards" hidden>
+        <button id="goFix"><svg viewBox="-60 -60 120 120" id="fixArt"></svg><span>Help a friend</span></button>
+        <button id="goBuild"><svg viewBox="-60 -60 120 120" id="buildArt"></svg><span>Build your own</span></button>
+      </div>
+      <div id="friends" hidden aria-label="Pick a friend"></div>
+    </div>
+  </section>
+  <section id="game" hidden>
+    <div id="stage">
+      <svg id="board" role="application" aria-label="Train track board"></svg>
+      <button id="homeBtn" class="round" aria-label="Back to start"><svg viewBox="0 0 100 100"><path d="M50 18 L86 50 H75 V82 H58 V60 H42 V82 H25 V50 H14Z" fill="#16324f"/></svg></button>
+      <button id="again" class="round" aria-label="Say it again"><svg viewBox="0 0 100 100"><path d="M18 40 H34 L54 22 V78 L34 60 H18Z" fill="#16324f"/><path d="M64 36 Q74 50 64 64 M74 26 Q92 50 74 74" fill="none" stroke="#16324f" stroke-width="7" stroke-linecap="round"/></svg></button>
+      <p id="caption" aria-live="polite"></p>
+    </div>
+    <div id="tray"></div>
+  </section>
+</main>
+<script>
+// ---------- drawings ----------
+// All drawings. Every animal, home and prop is centred on 0,0 and about 100 units wide.
+const eyes = (x, y, r = 4) => `<circle cx="${-x}" cy="${y}" r="${r}" fill="#1d1d2b"/><circle cx="${x}" cy="${y}" r="${r}" fill="#1d1d2b"/><circle cx="${-x + 1.4}" cy="${y - 1.5}" r="1.4" fill="#fff"/><circle cx="${x + 1.4}" cy="${y - 1.5}" r="1.4" fill="#fff"/>`
+const cheeks = (x, y, c = '#ff9d9d') => `<circle cx="${-x}" cy="${y}" r="4.5" fill="${c}" opacity=".7"/><circle cx="${x}" cy="${y}" r="4.5" fill="${c}" opacity=".7"/>`
+const smile = (y, w = 6) => `<path d="M${-w} ${y}Q0 ${y + 7} ${w} ${y}" fill="none" stroke="#1d1d2b" stroke-width="2.6" stroke-linecap="round"/>`
+
+const ANIMALS = {
+  bunny: `<ellipse cx="-11" cy="-31" rx="8" ry="20" fill="#f3ece6"/><ellipse cx="11" cy="-31" rx="8" ry="20" fill="#f3ece6"/><ellipse cx="-11" cy="-30" rx="4" ry="14" fill="#ffb3ba"/><ellipse cx="11" cy="-30" rx="4" ry="14" fill="#ffb3ba"/><ellipse rx="27" ry="24" fill="#fffaf5"/>${eyes(11, -3)}${cheeks(18, 7)}<path d="M-4 4H4L0 8Z" fill="#ff7f8d"/>${smile(10, 5)}`,
+  cow: `<path d="M-20 -18Q-30 -26 -25 -34Q-20 -26 -13 -24ZM20 -18Q30 -26 25 -34Q20 -26 13 -24Z" fill="#e8d6a8"/><ellipse cx="-30" cy="-9" rx="10" ry="6" fill="#33303a"/><ellipse cx="30" cy="-9" rx="10" ry="6" fill="#33303a"/><ellipse rx="26" ry="26" fill="#fff"/><path d="M2 -26Q26 -26 26 0Q12 6 4 -6Z" fill="#33303a"/><circle cx="11" cy="-5" r="7" fill="#fff"/>${eyes(11, -5)}<ellipse cy="13" rx="20" ry="12" fill="#ffb9b3"/><circle cx="-7" cy="11" r="2.6" fill="#c46a66"/><circle cx="7" cy="11" r="2.6" fill="#c46a66"/>${smile(16, 6)}`,
+  duck: `<path d="M-4 -24Q-6 -38 4 -36Q0 -31 6 -26Z" fill="#ffc414"/><circle r="26" fill="#ffd93b"/>${eyes(11, -5)}${cheeks(19, 5, '#ffab4a')}<path d="M-15 5Q0 -4 15 5Q0 19 -15 5Z" fill="#ff8a1f"/><path d="M-13 6Q0 10 13 6" fill="none" stroke="#c9600a" stroke-width="2"/>`,
+  pig: `<path d="M-24 -14L-21 -33L-6 -23ZM24 -14L21 -33L6 -23Z" fill="#f58ba0"/><ellipse rx="28" ry="25" fill="#ffb0c0"/>${eyes(13, -6)}<ellipse cy="6" rx="13" ry="9" fill="#f58ba0"/><ellipse cx="-4.5" cy="6" rx="2.4" ry="3.6" fill="#a8455c"/><ellipse cx="4.5" cy="6" rx="2.4" ry="3.6" fill="#a8455c"/>${smile(16, 5)}`,
+  bear: `<circle cx="-19" cy="-19" r="10" fill="#8a552f"/><circle cx="19" cy="-19" r="10" fill="#8a552f"/><circle cx="-19" cy="-19" r="5" fill="#c98f5d"/><circle cx="19" cy="-19" r="5" fill="#c98f5d"/><ellipse rx="28" ry="26" fill="#9c6337"/>${eyes(12, -5)}<ellipse cy="10" rx="13" ry="10" fill="#e4bb8c"/><ellipse cy="5" rx="5" ry="3.6" fill="#1d1d2b"/>${smile(11, 5)}`,
+  cat: `<path d="M-25 -8L-24 -36L-6 -22ZM25 -8L24 -36L6 -22Z" fill="#f08a2c"/><path d="M-21 -16L-20 -28L-12 -21ZM21 -16L20 -28L12 -21Z" fill="#ffc9a8"/><ellipse rx="27" ry="24" fill="#ff9f3f"/><path d="M0 -23V-13M-8 -22L-6 -14M8 -22L6 -14" stroke="#c9660f" stroke-width="3.4" stroke-linecap="round"/>${eyes(11, -3)}<ellipse cy="9" rx="11" ry="8" fill="#fff1e2"/><path d="M-3.5 3H3.5L0 7Z" fill="#e2607a"/>${smile(9, 5)}<path d="M-16 6H-33M-16 10L-31 15M16 6H33M16 10L31 15" stroke="#7a420f" stroke-width="1.8" stroke-linecap="round"/>`,
+  frog: `<circle cx="-15" cy="-20" r="11" fill="#3fa64a"/><circle cx="15" cy="-20" r="11" fill="#3fa64a"/><circle cx="-15" cy="-21" r="7.5" fill="#fff"/><circle cx="15" cy="-21" r="7.5" fill="#fff"/><ellipse rx="29" ry="23" fill="#55bd5c"/>${eyes(15, -20)}${cheeks(20, 3, '#ffb38a')}<path d="M-16 4Q0 18 16 4" fill="none" stroke="#1d1d2b" stroke-width="3" stroke-linecap="round"/>`,
+  penguin: `<ellipse rx="27" ry="28" fill="#28344d"/><path d="M0 -13Q-6 -21 -14 -17Q-24 -10 -20 6Q-14 24 0 24Q14 24 20 6Q24 -10 14 -17Q6 -21 0 -13Z" fill="#fff"/>${eyes(10, -4)}${cheeks(15, 7)}<path d="M-8 3Q0 -3 8 3Q0 14 -8 3Z" fill="#ff9a1f"/>`
+}
+const NAMES = Object.keys(ANIMALS)
+
+const HOMES = {
+  bunny: `<ellipse cy="26" rx="74" ry="36" fill="#5a3517" opacity=".25"/><path d="M-66 26Q-66 -8 0 -8Q66 -8 66 26Q66 54 0 54Q-66 54 -66 26Z" fill="#8a5a2e"/><path d="M-52 14Q0 2 52 14M-58 30Q0 18 58 30M-46 44Q0 34 46 44" fill="none" stroke="#6c431e" stroke-width="5"/>${[[-38, 6], [0, 0], [38, 6], [-20, 28], [20, 28]].map(([x, y]) => `<g transform="translate(${x} ${y})"><path d="M0 -8Q-15 -26 -10 -32Q-3 -28 0 -18Q0 -38 4 -38Q8 -30 2 -16Q10 -30 14 -26Q12 -16 0 -8Z" fill="#3f9b3a"/><path d="M-10 -8Q0 -16 10 -8Q8 8 0 16Q-8 8 -10 -8Z" fill="#ff8126"/><path d="M-6 -3H2M-2 4H5" stroke="#d65f0d" stroke-width="2.4" stroke-linecap="round"/></g>`).join('')}`,
+  cow: `<ellipse cy="50" rx="74" ry="14" fill="#28401f" opacity=".3"/><path d="M-60 52V-14L-38 -50H38L60 -14V52Z" fill="#d4342a"/><path d="M0 52V-50H38L60 -14V52Z" fill="#b5281f"/><path d="M-68 -10L-42 -56H42L68 -10L58 -6L36 -46H-36L-58 -6Z" fill="#fff4e4"/><rect x="-26" y="2" width="52" height="50" fill="#7b1a14"/><path d="M-26 2H26V52H-26ZM-26 2L26 52M26 2L-26 52" fill="none" stroke="#fff4e4" stroke-width="5"/><circle cy="-24" r="11" fill="#7b1a14" stroke="#fff4e4" stroke-width="4"/>`,
+  duck: `<path d="M-74 8Q-70 -32 -14 -36Q50 -42 72 -6Q84 34 30 48Q-60 58 -74 8Z" fill="#d9c07a"/><path d="M-64 8Q-60 -24 -12 -28Q46 -33 63 -4Q72 28 26 40Q-52 48 -64 8Z" fill="#3aa5dc"/><path d="M-40 -2Q-26 -9 -12 -2M10 18Q26 11 42 18M-30 24Q-18 18 -6 24" fill="none" stroke="#bfe8fb" stroke-width="5" stroke-linecap="round"/><path d="M56 -20V-54M64 -14V-46M-60 -12V-44" stroke="#3b8a35" stroke-width="5" stroke-linecap="round"/><path d="M56 -40V-58M64 -34V-50M-60 -32V-48" stroke="#7a4a22" stroke-width="9" stroke-linecap="round"/>`,
+  pig: `<path d="M-70 14Q-74 -20 -30 -26Q-8 -42 24 -28Q72 -26 70 12Q66 46 14 44Q-60 52 -70 14Z" fill="#6f4423"/><path d="M-56 10Q-54 -12 -20 -16Q8 -28 30 -16Q58 -12 56 10Q50 32 10 32Q-48 36 -56 10Z" fill="#8f5c33"/><path d="M-34 0Q-20 -8 -6 0M8 14Q22 6 36 14" fill="none" stroke="#b98357" stroke-width="5" stroke-linecap="round"/><circle cx="-58" cy="-32" r="7" fill="#6f4423"/><circle cx="62" cy="-34" r="5" fill="#6f4423"/><circle cx="50" cy="-44" r="4" fill="#6f4423"/>`,
+  bear: `<ellipse cy="48" rx="78" ry="14" fill="#28401f" opacity=".3"/><path d="M-76 50Q-72 -6 -40 -34Q-10 -64 22 -48Q66 -30 76 50Z" fill="#8d8b95"/><path d="M22 -48Q66 -30 76 50H36Q50 -8 22 -48Z" fill="#6d6b77"/><path d="M-34 50Q-36 -8 2 -10Q38 -6 36 50Z" fill="#262330"/><path d="M-52 4Q-46 -14 -36 -22" stroke="#b5b3bd" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M-76 50Q-66 32 -52 50M52 50Q64 34 76 50" fill="#4b9a3e"/>`,
+  cat: `<ellipse cy="50" rx="66" ry="13" fill="#28401f" opacity=".3"/><rect x="26" y="-52" width="15" height="32" fill="#a24a34"/><rect x="-46" y="-12" width="92" height="64" fill="#fff0cf"/><rect x="8" y="-12" width="38" height="64" fill="#f0d9a8"/><path d="M-62 -8L0 -58L62 -8Z" fill="#2f7fc4"/><path d="M0 -58L62 -8H10Z" fill="#23659f"/><path d="M-16 52V20Q-16 8 0 8Q16 8 16 20V52Z" fill="#c4502f"/><circle cx="9" cy="32" r="3" fill="#ffd34d"/><rect x="-40" y="4" width="18" height="18" rx="3" fill="#8ed4f2"/><rect x="23" y="4" width="17" height="18" rx="3" fill="#8ed4f2"/>`,
+  frog: `<path d="M-74 8Q-70 -34 -12 -38Q54 -42 72 -6Q82 34 28 48Q-60 58 -74 8Z" fill="#2f8f9f"/><path d="M-50 -18Q-34 -23 -20 -18M22 -26Q36 -31 48 -24" fill="none" stroke="#a7e3e6" stroke-width="5" stroke-linecap="round"/><path d="M6 12L48 -2A46 26 0 1 1 30 -8Z" fill="#48b04f"/><path d="M6 12L-34 6M6 12L0 34M6 12L38 24" stroke="#2f8a3a" stroke-width="3"/><path d="M-46 24A19 11 0 1 0 -62 18L-52 14Z" fill="#48b04f"/><g transform="translate(-44 6)"><path d="M0 6Q-16 0 -14 -12Q-6 -10 0 6Q-6 -16 0 -20Q6 -16 0 6Q6 -10 14 -12Q16 0 0 6Z" fill="#ff86b3"/></g>`,
+  penguin: `<ellipse cy="48" rx="76" ry="15" fill="#8fb6cf" opacity=".6"/><path d="M-64 50Q-64 -46 0 -46Q64 -46 64 50Z" fill="#fff"/><path d="M14 -45Q64 -36 64 50H34Q42 -14 14 -45Z" fill="#cfe5f2"/><path d="M-60 12H60M-46 -20H46M-34 12V-18M34 12V-18M0 -20V-46M-50 48V14M50 48V14" stroke="#9cc4dc" stroke-width="4" fill="none"/><path d="M-32 52V24Q-32 -4 0 -4Q32 -4 32 24V52Z" fill="#e6f3fa" stroke="#9cc4dc" stroke-width="4"/><path d="M-19 52V28Q-19 10 0 10Q19 10 19 28V52Z" fill="#22405f"/>`
+}
+
+const PROPS = {
+  tree: [
+    `<ellipse cx="5" cy="36" rx="34" ry="10" fill="#28501f" opacity=".32"/><rect x="-7" y="6" width="14" height="30" rx="4" fill="#8a5a2e"/><circle cy="-12" r="32" fill="#2f8a3a"/><circle cx="-8" cy="-19" r="21" fill="#4fae49"/><circle cx="-14" cy="-25" r="8" fill="#7ccb62"/>`,
+    `<ellipse cx="5" cy="38" rx="30" ry="9" fill="#28501f" opacity=".32"/><rect x="-6" y="18" width="12" height="20" fill="#7a4a22"/><path d="M0 -46L30 22H-30Z" fill="#1f7046"/><path d="M0 -46L4 22H-30Z" fill="#2f8f59"/>`,
+    `<ellipse cx="5" cy="36" rx="34" ry="10" fill="#28501f" opacity=".32"/><rect x="-7" y="6" width="14" height="30" rx="4" fill="#8a5a2e"/><circle cy="-12" r="32" fill="#3c9440"/><circle cx="-8" cy="-19" r="21" fill="#5cb552"/>${[[-16, -4], [10, -24], [16, 0], [-8, -28]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5" fill="#e5382c"/>`).join('')}`
+  ],
+  snowtree: [`<ellipse cx="5" cy="38" rx="30" ry="9" fill="#8fb6cf" opacity=".6"/><rect x="-6" y="18" width="12" height="20" fill="#7a4a22"/><path d="M0 -46L30 22H-30Z" fill="#2a7a63"/><path d="M0 -46L14 -14Q6 -20 0 -12Q-6 -20 -14 -14Z" fill="#fff"/>`],
+  house: [
+    `<g transform="scale(.68)">${HOMES.cat}</g>`, `<g transform="scale(.64)">${HOMES.cow}</g>`,
+    `<g transform="scale(.68)">${HOMES.cat.replaceAll('#2f7fc4', '#8a4fc0').replaceAll('#23659f', '#6d38a0')}</g>`
+  ],
+  animal: NAMES.map(n => `<ellipse cy="27" rx="26" ry="8" fill="#28501f" opacity=".3"/>${ANIMALS[n]}`),
+  flower: ['#ff6f91', '#fff', '#ffd93b'].map(c => `<path d="M0 14V0" stroke="#2f8a3a" stroke-width="4"/>${[0, 72, 144, 216, 288].map(a => `<circle r="6" cx="${8 * Math.cos(a / 57.3)}" cy="${-4 + 8 * Math.sin(a / 57.3)}" fill="${c}"/>`).join('')}<circle cy="-4" r="5" fill="#f59a14"/>`),
+  bush: [`<ellipse cy="16" rx="42" ry="10" fill="#234d1c" opacity=".3"/><circle cx="-20" r="21" fill="#2f7a35"/><circle cx="20" cy="2" r="20" fill="#2f7a35"/><circle cy="-10" r="24" fill="#3a8f3f"/>`],
+  station: [`<ellipse cy="38" rx="50" ry="9" fill="#28501f" opacity=".3"/><rect x="-46" y="26" width="92" height="13" rx="3" fill="#cbbfae"/><rect x="-32" y="-8" width="64" height="36" fill="#fff0cf"/><path d="M-46 -8L-34 -34H34L46 -8Z" fill="#e5382c"/><path d="M0 -34H34L46 -8H0Z" fill="#bf2a20"/><rect x="-10" y="4" width="20" height="24" fill="#2f7fc4"/><circle cy="-20" r="9" fill="#fff"/><path d="M0 -25V-20H4" stroke="#16324f" stroke-width="2.4" fill="none"/>`]
+}
+
+// Engine and wagons seen from above, pointing right.
+const ENGINE = `<ellipse cx="0" cy="5" rx="46" ry="25" fill="#000" opacity=".18"/>${[-24, 0, 24].map(x => `<rect x="${x - 9}" y="-27" width="18" height="54" rx="4" fill="#2b2b38"/>`).join('')}
+<rect x="-40" y="-22" width="82" height="44" rx="14" fill="#e5382c"/><path d="M-40 4H42V8Q42 22 28 22H-26Q-40 22 -40 8Z" fill="#b92a20"/><rect x="-12" y="-13" width="40" height="26" rx="12" fill="#ff6a55"/>
+<rect x="-42" y="-25" width="32" height="50" rx="7" fill="#1f4e8c"/><rect x="-37" y="-19" width="22" height="38" rx="4" fill="#3673bd"/><circle cx="10" r="10" fill="#2b2b38"/><circle cx="10" r="5.5" fill="#54546a"/>
+<circle cx="32" cy="-10" r="8" fill="#fff"/><circle cx="32" cy="10" r="8" fill="#fff"/><circle cx="35" cy="-10" r="4" fill="#1d1d2b"/><circle cx="35" cy="10" r="4" fill="#1d1d2b"/><circle cx="43" r="4.5" fill="#ffd34d"/>`
+const WAGON_COLOURS = [['#2f7fc4', '#1e5c94'], ['#ffc21f', '#d1920a'], ['#8a4fc0', '#653494'], ['#1ea65a', '#137340'], ['#ff7f32', '#c95712']]
+const wagon = i => { const [a, b] = WAGON_COLOURS[i % 5]; return `<ellipse cy="5" rx="38" ry="24" fill="#000" opacity=".18"/><path d="M30 0H52" stroke="#2b2b38" stroke-width="7"/>${[-19, 19].map(x => `<rect x="${x - 9}" y="-26" width="18" height="52" rx="4" fill="#2b2b38"/>`).join('')}<rect x="-34" y="-22" width="68" height="44" rx="9" fill="${a}"/><rect x="-26" y="-15" width="52" height="30" rx="5" fill="${b}"/>` }
+
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+// Path through a cell from side a to side b (null = the middle). `off` shifts it sideways for rails.
+function lane (cx, cy, a, b, off = 0) {
+  if (a === null) { const t = a; a = b; b = t }
+  const [ax, ay] = DIRS[a]
+  if (b === null || (a + 2) % 4 === b) {
+    const px = -ay * off; const py = ax * off
+    const [bx, by] = b === null ? [0, 0] : DIRS[b]
+    return `M${cx + ax * 50.6 + px} ${cy + ay * 50.6 + py}L${cx + bx * 50.6 + px} ${cy + by * 50.6 + py}`
+  }
+  const [bx, by] = DIRS[b]; const r = 50 + off; const k = r * 0.5523
+  const kx = cx + 50 * (ax + bx); const ky = cy + 50 * (ay + by)
+  const sx = kx - r * bx; const sy = ky - r * by; const ex = kx - r * ax; const ey = ky - r * ay
+  return `M${sx + ax * 0.6} ${sy + ay * 0.6}L${sx} ${sy}C${sx - ax * k} ${sy - ay * k} ${ex - bx * k} ${ey - by * k} ${ex} ${ey}l${bx * 0.6} ${by * 0.6}`
+}
+// segs: [{x, y, a, b}] in cell units
+function trackArt (segs) {
+  const all = off => segs.map(s => lane(s.x * 100 + 50, s.y * 100 + 50, s.a, s.b, off)).join('')
+  const ties = segs.map(s => {
+    const curve = s.a !== null && s.b !== null && (s.a + 2) % 4 !== s.b
+    return `<path d="${lane(s.x * 100 + 50, s.y * 100 + 50, s.a, s.b)}" pathLength="${curve ? 80 : s.a === null || s.b === null ? 50 : 100}" stroke-dasharray="9 11" stroke-dashoffset="-5.5"/>`
+  }).join('')
+  return `<g fill="none"><path d="${all(0)}" stroke="#a8713a" stroke-width="66"/><path d="${all(0)}" stroke="#ecc58a" stroke-width="58"/><g stroke="#8f5a2b" stroke-width="48">${ties}</g><path d="${all(15)}${all(-15)}" stroke="#4a5563" stroke-width="8"/><path d="${all(15)}${all(-15)}" stroke="#cdd6de" stroke-width="3.5"/></g>`
+}
+const HAMMER = `<g transform="rotate(38)"><rect x="-6" y="-14" width="13" height="62" rx="5" fill="#c98f4e"/><rect x="1" y="-14" width="6" height="62" rx="3" fill="#a8713a"/><path d="M-30 -36H20Q32 -34 34 -22L20 -12H-30Z" fill="#7d8997"/><path d="M-30 -36H20Q28 -35 31 -28H-30Z" fill="#aab5c0"/></g>`
+
+// ---------- voice and sounds ----------
+// Voice clips are ElevenLabs recordings in voice/. Train noises are made here.
+const LINES = {
+  hello: 'Hello, little engineer! Let’s build some train tracks!',
+  menu: 'Tap the bunny to help our friends get home. Or tap the hammer to build your very own track!',
+  hole: 'Uh oh! There’s a hole in the track. Can you fix it?',
+  tap: 'Tap a piece, or slide it to the glowing spot.',
+  straight: 'Can you find the straight piece?', curvy: 'Can you find the curvy piece?',
+  n1: 'One!', n2: 'Two!', n3: 'Three!', n4: 'Four!', n5: 'Five!', n6: 'Six!',
+  fits: 'It fits!', found: 'You found it!', great: 'Great building!',
+  notthat: 'Hmm, not that one. Try another piece!', almost: 'Almost! Look for the piece that’s wiggling.',
+  ready: 'The track is all fixed! Push the big green button to go!',
+  aboard: 'All aboard!', choo: 'Choo choo!', tunnel: 'Here comes the tunnel. It’s dark in there!', bridge: 'Over the bridge we go!',
+  hooray: 'Hooray! You did it!', next: 'Tap the arrow to help another friend.', alldone: 'Wow! Everybody is home! You are a super train builder!',
+  need_bunny: 'Bunny wants to go home to her carrot patch.', need_cow: 'Cow wants to go home to the big red barn.',
+  need_duck: 'Duck wants to go home to the pond.', need_pig: 'Pig wants to go home to the muddy puddle.',
+  need_bear: 'Bear wants to go home to his cozy cave.', need_cat: 'Cat wants to go home to her little house.',
+  need_frog: 'Frog wants to go home to his lily pad.', need_penguin: 'Penguin wants to go home to the snowy igloo.',
+  home_bunny: 'Bunny is home! Crunch, crunch, crunch!', home_cow: 'Cow is home! Moo!', home_duck: 'Duck is home! Quack, quack!',
+  home_pig: 'Pig is home! Oink, oink!', home_bear: 'Bear is home! Night night, Bear.', home_cat: 'Cat is home! Meow!',
+  home_frog: 'Frog is home! Ribbit, ribbit!', home_penguin: 'Penguin is home! Brrr, so chilly!',
+  draw: 'Draw with your finger to build a track!', push: 'Now push the green button to make the train go!',
+  end: 'Uh oh! That’s the end of the track. Can you build some more?', loop: 'You made a loop! Round and round and round it goes!',
+  wagon: 'Another wagon! Now the train is longer!', clean: 'All clean! Let’s build a new one.',
+  tree: 'Tap the grass to plant a tree.', house: 'Tap the grass to build a house.', animal: 'Tap the grass to add an animal friend.',
+  rub: 'Rub the track to wipe it away.', first: 'First, let’s build some track.'
+}
+const Sound = {
+  ctx: null, clips: {}, turn: 0, node: null, lastAt: 0,
+  unlock () {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)()
+      this.fx = this.ctx.createGain(); this.fx.gain.value = 0.5; this.fx.connect(this.ctx.destination)
+      const n = this.ctx.sampleRate; this.noise = this.ctx.createBuffer(1, n, n)
+      const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
+      for (const k in LINES) this.load(k)
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
+  },
+  load (k) {
+    this.clips[k] ??= fetch(`voice/${k}.mp3`).then(r => { if (!r.ok) throw Error(k); return r.arrayBuffer() })
+      .then(b => new Promise((resolve, reject) => this.ctx.decodeAudioData(b, resolve, reject))).then(b => { document.body.classList.remove('novoice'); return b })
+      .catch(() => { document.body.classList.add('novoice'); delete this.clips[k]; return null }) // tried again next time
+    return this.clips[k]
+  },
+  get talking () { return this.busy === true },
+  // Speaks the lines in order. A new call always cuts off the old one.
+  async say (...keys) {
+    const turn = ++this.turn
+    try { this.node?.stop() } catch {}
+    this.busy = true; this.lastAt = performance.now()
+    for (const k of keys) {
+      caption(LINES[k])
+      const buf = this.ctx ? await this.load(k) : null
+      if (turn !== this.turn) return false
+      if (buf) {
+        await new Promise(resolve => {
+          const n = this.node = this.ctx.createBufferSource(); n.buffer = buf; n.connect(this.ctx.destination); n.onended = resolve; n.start()
+          setTimeout(resolve, buf.duration * 1000 + 400)
+        })
+      } else await wait(700 + LINES[k].length * 45)
+      if (turn !== this.turn) return false
+      await wait(140)
+      if (turn !== this.turn) return false
+    }
+    this.busy = false; this.lastAt = performance.now(); caption('')
+    return true
+  },
+  hush () { this.turn++; this.busy = false; try { this.node?.stop() } catch {} caption('') },
+  tone (f, to, len, type = 'sine', vol = 0.3, at = 0) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime + at; const o = this.ctx.createOscillator(); const g = this.ctx.createGain()
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len)
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.03, len / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    o.connect(g).connect(this.fx); o.start(t); o.stop(t + len + 0.02)
+  },
+  hiss (freq, len, vol) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime; const s = this.ctx.createBufferSource(); const f = this.ctx.createBiquadFilter(); const g = this.ctx.createGain()
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = freq
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    s.connect(f).connect(g).connect(this.fx); s.start(t, Math.random() * 0.5, len + 0.02)
+  },
+  pop () { this.tone(320, 760, 0.12, 'sine', 0.3) },
+  clack () { this.hiss(1900, 0.06, 0.8); this.tone(210, 120, 0.1, 'triangle', 0.6) },
+  boing () { this.tone(300, 170, 0.28, 'sine', 0.35) },
+  chug (i) { this.hiss(i % 4 === 0 ? 420 : 700, 0.09, i % 4 === 0 ? 0.4 : 0.22) },
+  whistle () { for (const at of [0, 0.42]) for (const f of [523, 659, 784]) this.tone(f, f * 0.985, at ? 0.75 : 0.32, 'triangle', 0.13, at) },
+  cheer () { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.4, 'triangle', 0.26, i * 0.1)) }
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+let capTimer
+function caption (text) {
+  const c = document.getElementById('caption'); clearTimeout(capTimer)
+  if (text) { c.textContent = text; c.classList.add('on') } else capTimer = setTimeout(() => c.classList.remove('on'), 300)
+}
+
+// ---------- the game ----------
+{
+const $ = id => document.getElementById(id)
+const COLS = 8; const ROWS = 5; const key = (x, y) => x + ',' + y
+const inside = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS
+const opp = d => (d + 2) % 4
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const store = { get (k, d) { try { return JSON.parse(localStorage.getItem('tt-' + k)) ?? d } catch { return d } }, set (k, v) { try { localStorage.setItem('tt-' + k, JSON.stringify(v)) } catch {} } }
+
+// Each level is a start square, the moves to the animal's home, and which squares are missing.
+const LEVELS = [
+  { who: 'bunny', from: [0, 2], moves: 'EEEEEEE', gaps: [4], picks: 1 },
+  { who: 'cow', from: [0, 2], moves: 'EEEEEEE', gaps: [3, 5], picks: 2 },
+  { who: 'duck', from: [0, 1], moves: 'EEESSEEEE', gaps: [3], picks: 2 },
+  { who: 'pig', from: [0, 3], moves: 'EENNEEEEE', gaps: [2, 4, 6], picks: 2 },
+  { who: 'bear', from: [0, 1], moves: 'EEEESSEEE', gaps: [3, 4, 6], picks: 3, tunnel: 2 },
+  { who: 'cat', from: [0, 1], moves: 'EESSEEEEE', gaps: [2, 4, 6], picks: 3, bridge: 7 },
+  { who: 'frog', from: [0, 3], moves: 'EENNEEESSEE', gaps: [2, 4, 7, 9], picks: 3 },
+  { who: 'penguin', from: [0, 1], moves: 'EESSEEENNEE', gaps: [2, 3, 4, 7, 8, 9], picks: 3, tunnel: 5, bridge: 6, snow: true }
+]
+let mode = 'menu'; let level = 0; let done = store.get('home', [])
+let flip = false // portrait screens swap x and y, so one set of levels fits both shapes
+let running = false; let train = null; let wagons = 1; let L
+let raf = 0; let last = 0; let chugAt = 0; let chugN = 0; let puffAt = 0
+const board = $('board'); const tray = $('tray')
+
+// ---------- train movement along a list of track squares ----------
+const segLen = s => s.a === null || s.b === null ? 50 : opp(s.a) === s.b ? 100 : 78.54
+function pointOn (s, t) {
+  const cx = s.x * 100 + 50; const cy = s.y * 100 + 50
+  if (s.a === null || s.b === null) { const d = DIRS[s.a ?? s.b]; const k = 50 * (s.a === null ? t : 1 - t); return [cx + d[0] * k, cy + d[1] * k] }
+  const [ax, ay] = DIRS[s.a]; const [bx, by] = DIRS[s.b]
+  if (opp(s.a) === s.b) return [cx + ax * 50 * (1 - 2 * t), cy + ay * 50 * (1 - 2 * t)]
+  const c = 50 * Math.cos(t * Math.PI / 2); const n = 50 * Math.sin(t * Math.PI / 2)
+  return [cx + 50 * (ax + bx) - c * bx - n * ax, cy + 50 * (ay + by) - c * by - n * ay]
+}
+const total = () => train.segs.reduce((n, s) => n + segLen(s), 0)
+function pointAt (d) {
+  let i = 0; const g = train.segs
+  while (i < g.length - 1 && d > segLen(g[i])) { d -= segLen(g[i]); i++ }
+  return pointOn(g[i], Math.max(0, Math.min(1, d / segLen(g[i]))))
+}
+const trainLen = () => 90 + wagons * 78
+function carPose (mid) {
+  const [x1, y1] = pointAt(mid - 20); const [x2, y2] = pointAt(mid + 20)
+  return { x: (x1 + x2) / 2, y: (y1 + y2) / 2, r: Math.atan2(y2 - y1, x2 - x1) * 57.2958 }
+}
+function drawTrain () {
+  const g = $('train'); if (!g) return
+  g.style.display = train ? '' : 'none'; $('riders').style.display = train ? '' : 'none'
+  if (!train) return
+  const cars = [...g.children]
+  cars.forEach((el, i) => {
+    const mid = train.head - 46 - i * 78; const p = carPose(mid)
+    el.style.display = mid < 0 ? 'none' : ''
+    el.setAttribute('transform', `translate(${p.x} ${p.y}) rotate(${p.r})`)
+    if (!i) train.at = [p.x, p.y]
+    const rider = $('riders').children[i - 1]
+    if (rider && !(mode === 'fix' && arrived)) { rider.style.display = mid < 0 ? 'none' : ''; rider.setAttribute('transform', spot(p.x, p.y) + ' scale(.72)') }
+  })
+}
+const spot = (x, y) => `translate(${flip ? y : x} ${flip ? x : y})`
+
+function tick (now) {
+  raf = requestAnimationFrame(tick)
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now
+  if (mode === 'menu' || !train) return
+  if (running && !train.wait) {
+    const step = dt * (calm ? 100 : 140)
+    train.head += step
+    if (mode === 'fix') fixMove(); else buildMove()
+    if ((chugAt += step) > 46) { chugAt = 0; Sound.chug(chugN++) }
+    if ((puffAt += step) > 62 && train) { puffAt = 0; puff(train.at) }
+  }
+  drawTrain()
+}
+function puff ([x, y]) {
+  const fx = $('fx'); if (!fx || calm) return
+  fx.insertAdjacentHTML('beforeend', `<g transform="${spot(x, y)}"><circle class="puff" r="${9 + Math.random() * 5}" cy="-8" fill="#fff"/></g>`)
+  const el = fx.lastElementChild; setTimeout(() => el.remove(), 1300)
+}
+function confetti () {
+  const w = flip ? ROWS * 100 : COLS * 100; const c = ['#e5382c', '#ffcf3f', '#2f7fc4', '#ff86b3', '#fff', '#8a4fc0']
+  $('fx').insertAdjacentHTML('beforeend', `<g id="party">${Array.from({ length: 46 }, (_, i) => `<g transform="translate(${Math.random() * w} 0)"><rect class="bit" width="15" height="21" rx="3" fill="${c[i % 6]}" style="animation-delay:${Math.random() * 0.9}s;opacity:${calm ? 0 : 1}"/></g>`).join('')}</g>`)
+  setTimeout(() => $('party')?.remove(), 3600)
+}
+
+// ---------- drawing the board ----------
+let seed; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const prop = (art, x, y, s = 1, cls = '') => `<g transform="${spot(x * 100 + 50, y * 100 + 50)}"><g class="${cls}"><g transform="scale(${s})">${art}</g></g></g>`
+function ground (snow) {
+  const a = snow ? '#eef6fa' : '#7fc75b'; const b = snow ? '#e3eff6' : '#76bd53'; let out = ''
+  $('stage').style.background = snow ? '#b9d3e2' : '#4f9a41'
+  out += `<rect x="-26" y="-20" width="${COLS * 100 + 52}" height="${ROWS * 100 + 46}" rx="46" fill="${snow ? '#9dbdd0' : '#3f8434'}"/><rect x="-26" y="-26" width="${COLS * 100 + 52}" height="${ROWS * 100 + 42}" rx="46" fill="${a}"/>`
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if ((x + y) % 2) out += `<rect x="${x * 100}" y="${y * 100}" width="100" height="100" rx="16" fill="${b}"/>`
+  return out
+}
+function edge (snow, taken) { // trees around the clearing
+  let out = ''; seed = 77
+  const ring = []
+  for (let y = -4; y < ROWS + 4; y++) for (let x = -4; x < COLS + 4; x++) if (!inside(x, y)) ring.push([x, y])
+  if (flip) ring.sort((p, q) => p[0] - q[0])
+  for (const [x, y] of ring) {
+    const r = rnd(); const jx = rnd() * 0.3; const jy = rnd() * 0.3
+    if (taken?.(x, y) || r < 0.2) continue
+    const ox = x < 0 ? -0.3 : x >= COLS ? 0.3 : 0; const oy = y < 0 ? -0.3 : y >= ROWS ? 0.3 : 0
+    out += prop(snow ? PROPS.snowtree[0] : r < 0.5 ? PROPS.bush[0] : PROPS.tree[r < 0.8 ? 0 : 1], x + ox + jx - 0.15, y + oy + jy - 0.15, 1.1)
+  }
+  return out
+}
+function frame (layers) {
+  const w = COLS * 100; const h = ROWS * 100; const pad = 34
+  board.setAttribute('viewBox', flip ? `${-pad} ${-pad - 66} ${h + pad * 2} ${w + pad * 2 + 66}` : `${-pad} ${-pad} ${w + pad * 2} ${h + pad * 2}`)
+  const swap = flip ? 'transform="matrix(0 1 1 0 0 0)"' : ''
+  board.innerHTML = layers.map(([flat, svg, id]) => `<g ${id ? `id="${id}"` : ''} ${flat ? swap : ''}>${svg}</g>`).join('')
+}
+const riderArt = i => `<g>${ANIMALS[mode === 'fix' ? LEVELS[level].who : NAMES[i % 8]]}</g>`
+const carsArt = () => [ENGINE, ...Array.from({ length: wagons }, (_, i) => wagon(i))].map(a => `<g>${a}</g>`).join('')
+const ridersArt = () => Array.from({ length: wagons }, (_, i) => riderArt(i)).join('')
+const mound = (s, snow) => {
+  const turn = s.a % 2 ? 0 : 90
+  return `<g transform="translate(${s.x * 100 + 50} ${s.y * 100 + 50}) rotate(${turn})"><rect x="-57" y="-50" width="114" height="104" rx="34" fill="#000" opacity=".18"/><path d="M-54 -34Q-54 -56 0 -58Q54 -56 54 -34V34Q54 56 0 56Q-54 56 -54 34Z" fill="${snow ? '#dcebf4' : '#7d6a58'}"/><path d="M-54 6V34Q-54 56 0 56Q54 56 54 34V6Q0 26 -54 6Z" fill="${snow ? '#b9d2e2' : '#604f40'}"/><path d="M-30 -34Q0 -46 32 -34" fill="none" stroke="${snow ? '#fff' : '#a08c78'}" stroke-width="9" stroke-linecap="round"/><path d="M-54 -31H-46Q-32 -31 -32 0Q-32 31 -46 31H-54ZM54 -31H46Q32 -31 32 0Q32 31 46 31H54Z" fill="#1d1d2b"/></g>`
+}
+
+// ---------- mode 1: fix the track ----------
+let path, gap, tries, solved, arrived, opts, said
+function startLevel (n) {
+  const lv = LEVELS[level = n]; mode = 'fix'; wagons = 1; running = false; solved = arrived = false; said = {}
+  let [x, y] = lv.from; let from = 3; path = []
+  for (const m of [...lv.moves, null]) {
+    const d = m ? 'NESW'.indexOf(m) : null
+    path.push({ x, y, a: from, b: d })
+    if (d !== null) { x += DIRS[d][0]; y += DIRS[d][1]; from = opp(d) }
+  }
+  path.forEach((s, i) => { s.i = i; s.gap = lv.gaps.includes(i) })
+  gap = path.find(s => s.gap)
+  const lead = [-3, -2, -1].map(i => ({ x: i, y: lv.from[1], a: 3, b: 1, i }))
+  train = { segs: [...lead, ...path], head: 300 + 96 }
+  show('game'); newPicks(); renderFix()
+  Sound.say('need_' + lv.who, ...prompt(), ...(n === 0 ? ['tap'] : []))
+}
+const shape = s => s.a === null || s.b === null ? '' : [s.a, s.b].sort().join('')
+const isCurve = k => k !== '02' && k !== '13'
+function prompt () {
+  const curve = isCurve(shape(gap)); const n = opts.filter(k => isCurve(k) === curve).length
+  return opts.length > 1 && n === 1 ? [curve ? 'curvy' : 'straight'] : ['hole']
+}
+function newPicks () {
+  tries = 0
+  const right = shape(gap); const curve = isCurve(right)
+  const mix = a => a.map(v => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map(p => p[1])
+  const flat = path.some(s => !s.gap && shape(s) === '13') ? '13' : '02'
+  const others = curve ? [flat, ...mix(['01', '12', '23', '03'].filter(k => k !== right))] : mix(['01', '12', '23', '03'])
+  opts = mix([right, ...others.slice(0, LEVELS[level].picks - 1)])
+}
+const pieceArt = k => `<svg viewBox="0 0 100 100"><g ${flip ? 'transform="matrix(0 1 1 0 0 0)"' : ''}>${trackArt([{ x: 0, y: 0, a: +k[0], b: +k[1] }])}</g></svg>`
+const goArt = '<svg viewBox="0 0 200 95"><path d="M38 24Q38 17 45 20L84 43Q90 47.500 84 52L45 75Q38 78 38 71Z" fill="#fff"/><g transform="translate(140 47) scale(.95)">' + ENGINE + '</g></svg>'
+const nextArt = '<svg viewBox="0 0 200 95"><path d="M40 47H146M112 16L150 47L112 78" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const redoArt = '<svg viewBox="0 0 100 100"><path d="M76 34A32 32 0 1 0 82 56" fill="none" stroke="#16324f" stroke-width="11" stroke-linecap="round"/><path d="M84 14V42H56Z" fill="#16324f"/></svg>'
+function renderFix (popped) {
+  const lv = LEVELS[level]; const lead = [-4, -3, -2, -1].map(x => ({ x, y: lv.from[1], a: 3, b: 1 }))
+  const used = new Set(path.map(s => key(s.x, s.y))); used.add(key(0, lv.from[1] - 1))
+  const end = path[path.length - 1]
+  const near = (x, y) => Math.abs(x - end.x) <= 1 && Math.abs(y - end.y) <= 1
+  const br = lv.bridge && path[lv.bridge]; const rx = br ? br.x * 100 + 50 : 0
+  seed = 41 + level * 7; let scenery = ''
+  const cells = []; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) cells.push([x, y])
+  if (flip) cells.sort((p, q) => p[0] - q[0])
+  for (const [x, y] of cells) {
+    const r = rnd(); if (used.has(key(x, y)) || near(x, y) || (br && x === br.x) || r > 0.62) continue
+    scenery += prop(lv.snow ? PROPS.snowtree[0] : r < 0.24 ? PROPS.tree[Math.floor(r * 12)] : PROPS.flower[Math.floor(r * 30) % 3], x, y, r < 0.24 || lv.snow ? 0.95 : 1.1)
+  }
+  const water = br ? `<path d="M${rx - 34} -400Q${rx - 52} 0 ${rx - 34} 150T${rx - 36} 420T${rx - 36} 900H${rx + 36}Q${rx + 20} 560 ${rx + 38} 420T${rx + 38} 150T${rx + 34} -400Z" fill="${lv.snow ? '#86c5e6' : '#3aa5dc'}"/><path d="M${rx - 8} 40v34M${rx + 10} 120v34M${rx - 10} 430v34M${rx + 8} -70v34" stroke="#d3f0fc" stroke-width="6" stroke-linecap="round"/>` : ''
+  const deck = br ? `<g transform="translate(${rx} ${br.y * 100 + 50})"><rect x="-62" y="-44" width="124" height="94" rx="8" fill="#000" opacity=".2"/><rect x="-60" y="-46" width="120" height="92" rx="8" fill="#b8b2a8"/><path d="M-60 -41H60M-60 41H60" stroke="#e5382c" stroke-width="9" stroke-linecap="round"/></g>` : ''
+  const have = path.filter(s => !s.gap)
+  const holes = path.filter(s => s.gap).map(s => {
+    const on = s === gap; const d = lane(s.x * 100 + 50, s.y * 100 + 50, s.a, s.b)
+    return `<g class="${on ? 'glow' : ''}"><rect x="${s.x * 100 + 5}" y="${s.y * 100 + 5}" width="90" height="90" rx="20" fill="#fff" opacity="${on ? 0.8 : 0.32}"/><path d="${d}" fill="none" stroke="${on ? '#ffb800' : '#8b8b7a'}" stroke-width="52" opacity="${on ? 0.85 : 0.3}"/>${on ? `<rect x="${s.x * 100 + 5}" y="${s.y * 100 + 5}" width="90" height="90" rx="20" fill="none" stroke="#fff" stroke-width="7"/>` : ''}</g>`
+  }).join('')
+  frame([
+    [1, ground(lv.snow)], [1, water], [0, edge(lv.snow, (x, y) => (Math.abs(y - lv.from[1]) < 1 && x < 0) || (br && x === br.x) || (Math.abs(x - end.x) < 2 && Math.abs(y - end.y) < 2))],
+    [1, deck], [0, prop(PROPS.station[0], 0, lv.from[1] - 0.96, 1)], [0, scenery],
+    [1, trackArt([...lead, ...have]) + holes], [1, popped ? `<g class="pop">${trackArt([popped])}</g>` : ''],
+    [0, `<g transform="${spot(end.x * 100 + 58, end.y * 100 + 46)}"><g transform="scale(1.02)">${HOMES[lv.who]}</g></g>`],
+    [1, carsArt(), 'train'], [0, ridersArt(), 'riders'], [1, lv.tunnel ? mound(path[lv.tunnel], lv.snow) : ''], [0, '', 'fx']
+  ])
+  drawTrain(); if (arrived) settle(1)
+  fixTray()
+}
+function fixTray () {
+  tray.className = ''
+  if (!solved) tray.innerHTML = opts.map(k => `<button class="piece ${tries > 1 && k === shape(gap) ? 'hint' : ''}" data-k="${k}" aria-label="${isCurve(k) ? 'Curvy' : 'Straight'} track">${pieceArt(k)}</button>`).join('')
+  else if (arrived === 'rest') tray.innerHTML = `<button class="big" id="nextBtn" aria-label="Next friend">${nextArt}</button>`
+  else tray.innerHTML = running ? `<button class="piece" id="toot" aria-label="Blow the whistle"><svg viewBox="-50 -50 100 100"><g transform="rotate(-12)"><path d="M-40 -14H16V-24H30V-14Q42 -8 42 8Q42 30 18 30Q-2 30 -6 8H-40Z" fill="#ffb800"/><circle cx="18" cy="8" r="10" fill="#16324f"/></g><path d="M-6 -34L-12 -46M8 -36V-48M22 -34L28 -46" stroke="#e5382c" stroke-width="6" stroke-linecap="round"/></svg></button>` : `<button class="big" id="goBtn" aria-label="Go">${goArt}</button>`
+}
+function tryPiece (k, btn, ghost) {
+  if (solved || !gap) return ghost?.remove()
+  const r = btn.getBoundingClientRect()
+  if (!ghost) { ghost = makeGhost(k, r); ghost.style.transform = `translate(${r.left}px,${r.top}px)` }
+  btn.classList.add('away')
+  const here = ghost.style.transform; const fits = k === shape(gap); const target = gap; const lv = level
+  const m = board.getScreenCTM(); const [gx, gy] = flip ? [target.y, target.x] : [target.x, target.y]
+  const cell = m.a * 100; const to = `translate(${m.e + gx * cell + cell / 2 - r.width / 2}px,${m.f + gy * cell + cell / 2 - r.height / 2}px) scale(${cell / r.width})`
+  const home = `translate(${r.left}px,${r.top}px)`
+  const go = ghost.animate(fits ? [{ transform: here }, { transform: to }] : [{ transform: here }, { transform: to, offset: 0.4 }, { transform: to + ' rotate(12deg)', offset: 0.5 }, { transform: to + ' rotate(-12deg)', offset: 0.6 }, { transform: home }], { duration: fits ? 260 : 900, easing: 'ease-out', fill: 'forwards' })
+  busy = true
+  go.onfinish = () => {
+    busy = false; ghost.remove()
+    if (mode !== 'fix' || lv !== level || gap !== target) return
+    if (!fits) {
+      tries++; Sound.boing(); Sound.say(tries > 1 ? 'almost' : 'notthat'); renderFix(); return
+    }
+    Sound.clack(); target.gap = false; gap = path.find(s => s.gap)
+    const n = 'n' + path.filter(s => !s.gap && LEVELS[level].gaps.includes(s.i)).length
+    if (gap) { newPicks(); Sound.say(n, ['fits', 'found', 'great'][Math.floor(Math.random() * 3)], ...prompt()) } else { solved = true; Sound.say(n, 'ready') }
+    renderFix(target)
+  }
+}
+let busy = false
+function makeGhost (k, r) {
+  const g = document.createElement('div'); g.id = 'ghost'; g.innerHTML = pieceArt(k); g.style.width = r.width + 'px'; g.style.height = r.height + 'px'; document.body.append(g); return g
+}
+function fixMove () {
+  const endAt = 300 + path.slice(0, -1).reduce((n, s) => n + segLen(s), 0) - 4
+  const lv = LEVELS[level]
+  for (const what of ['tunnel', 'bridge']) if (lv[what] && !said[what]) {
+    const at = 300 + path.slice(0, lv[what]).reduce((n, s) => n + segLen(s), 0)
+    if (train.head > at - 30) { said[what] = 1; Sound.say(what) }
+  }
+  if (train.head >= endAt) { train.head = endAt; running = false; arrive() }
+}
+function arrive () {
+  arrived = 'hop'; const who = LEVELS[level].who; const lv = level
+  Sound.cheer(); confetti()
+  if (!done.includes(who)) { done.push(who); store.set('home', done) }
+  const t0 = performance.now()
+  const hop = now => { if (mode !== 'fix' || lv !== level || !arrived) return; const t = Math.min(1, (now - t0) / 900); settle(t); if (t < 1) requestAnimationFrame(hop) }
+  requestAnimationFrame(hop)
+  const all = done.length === 8
+  Sound.say('home_' + who, all ? 'alldone' : 'hooray', ...(all ? [] : ['next']))
+  setTimeout(() => { if (mode === 'fix' && lv === level && arrived) { arrived = 'rest'; fixTray() } }, 1500)
+}
+function settle (t) { // the animal hops off its wagon and goes home
+  const rider = $('riders')?.firstElementChild; if (!rider) return
+  const p = carPose(train.head - 124); const e = path[path.length - 1]
+  const x = p.x + (e.x * 100 + 58 - p.x) * t; const y = p.y + (e.y * 100 + 58 - p.y) * t; const up = Math.sin(t * Math.PI) * 90
+  rider.setAttribute('transform', `translate(${flip ? y : x} ${(flip ? x : y) - up}) scale(${0.72 + t * 0.2})`)
+}
+
+// ---------- mode 2: build your own ----------
+let track, props, tool = 'track', undo = [], stroke = null, variant = { tree: 0, house: 0, animal: 1 }, told = {}
+const dirsAt = (x, y) => track[key(x, y)]
+const linked = (x, y, d) => dirsAt(x + DIRS[d][0], y + DIRS[d][1])?.includes(opp(d))
+const pack = () => JSON.stringify({ track, props, wagons })
+function unpack (s) { ({ track, props, wagons } = JSON.parse(s)) }
+const starter = () => { track = { '2,2': [3, 1], '3,2': [3, 1], '4,2': [3, 1] }; props = { '1,0': ['tree', 0], '6,3': ['tree', 2], '6,0': ['house', 0], '1,4': ['animal', 1] }; wagons = 1 }
+function startBuild () {
+  mode = 'build'; running = false; undo = []; told = {}; tool = 'track'; stroke = null
+  const saved = store.get('build', null); starter()
+  if (saved?.track && saved?.props) { track = saved.track; props = saved.props; wagons = saved.wagons || 1 }
+  spawn(); show('game'); renderBuild(); Sound.say('draw')
+}
+function exitDir (set, from) {
+  if (set.includes(opp(from))) return opp(from)
+  const o = set.filter(d => d !== from)
+  return o.length < 2 ? o[0] ?? null : o.includes((from + 1) % 4) ? (from + 1) % 4 : (from + 3) % 4
+}
+function nextSeg (s) {
+  if (s.b === null || !linked(s.x, s.y, s.b)) return null
+  const x = s.x + DIRS[s.b][0]; const y = s.y + DIRS[s.b][1]; const a = opp(s.b)
+  return { x, y, a, b: exitDir(dirsAt(x, y), a) }
+}
+function spawn (near) {
+  const ks = Object.keys(track).filter(k => track[k].length)
+  if (!ks.length) { train = null; running = false; return }
+  const pick = near && track[near]?.length ? near : ks.find(k => track[k].length === 1) ?? ks.find(k => { const [x, y] = k.split(',').map(Number); return track[k].some(d => !linked(x, y, d)) }) ?? ks[0]
+  const [x, y] = pick.split(',').map(Number); const set = track[pick]
+  const loose = set.find(d => !linked(x, y, d))
+  const s = set.length === 1 ? { x, y, a: null, b: set[0] } : { x, y, a: loose ?? set[0], b: exitDir(set, loose ?? set[0]) }
+  train = { segs: [s], head: 0 }
+  while (total() < trainLen()) { const n = nextSeg(train.segs.at(-1)); if (!n) break; train.segs.push(n) }
+  train.head = Math.min(total(), trainLen())
+}
+function buildMove () {
+  while (train.head >= total()) {
+    const n = nextSeg(train.segs.at(-1))
+    if (n) { train.segs.push(n); continue }
+    train.head = total(); train.wait = true; const me = train
+    Sound.boing()
+    if (!told.end || performance.now() - told.end > 20000) { told.end = performance.now(); Sound.say('end') }
+    setTimeout(() => { if (train !== me || !me.wait) return; me.wait = false; if (!nextSeg(me.segs.at(-1))) turnBack() }, 2600)
+    return
+  }
+  while (train.segs.length > 2 && train.head - trainLen() - 60 > segLen(train.segs[0])) train.head -= segLen(train.segs.shift())
+}
+function turnBack () { // the engine swaps to the other end of the train
+  const tail = Math.max(0, train.head - trainLen() + 8); const all = total()
+  train.segs = train.segs.map(s => ({ ...s, a: s.b, b: s.a })).reverse(); train.head = Math.min(all, Math.max(all - tail, 60))
+}
+function trackChanged () {
+  if (train) {
+    const g = train.segs; const tip = g.at(-1)
+    const ok = g.every(s => { const d = dirsAt(s.x, s.y); return d && [s.a, s.b].every(v => v === null || d.includes(v)) })
+    if (!ok) spawn(key(tip.x, tip.y))
+    else {
+      if (tip.b === null && dirsAt(tip.x, tip.y).length > 1) {
+        const past = total() - segLen(tip); const t = (train.head - past) / 50
+        tip.b = exitDir(dirsAt(tip.x, tip.y), tip.a); train.head = past + Math.max(0, t) * segLen(tip) / 2
+      }
+      if (g[0].a === null && g.length > 1 && dirsAt(g[0].x, g[0].y).length > 1) { const was = segLen(g[0]); const a = exitDir(dirsAt(g[0].x, g[0].y), g[0].b); if (a !== null) { g[0].a = a; train.head += segLen(g[0]) - was } }
+      if (train.wait && nextSeg(tip)) train.wait = false
+    }
+  } else spawn()
+  save()
+}
+const save = () => store.set('build', { track, props, wagons })
+const remember = s => { if (undo.at(-1) !== s) undo.push(s); if (undo.length > 40) undo.shift() }
+function addDir (x, y, d) {
+  const k = key(x, y); const set = track[k] ??= []; delete props[k]
+  if (set.includes(d)) return
+  set.push(d)
+  while (set.length > 2) { const i = set.findIndex(v => v !== d && !linked(x, y, v)); if (i < 0) break; set.splice(i, 1) }
+}
+function join (x, y, nx, ny) {
+  const d = DIRS.findIndex(([dx, dy]) => dx === nx - x && dy === ny - y); if (d < 0) return
+  addDir(x, y, d); addDir(nx, ny, opp(d)); Sound.clack()
+}
+function tapTrack (x, y) { // a tap drops one piece that links up with its neighbours
+  if (dirsAt(x, y)?.length) return Sound.pop()
+  const near = [1, 3, 0, 2].filter(d => { const n = dirsAt(x + DIRS[d][0], y + DIRS[d][1]); return n?.length && (n.includes(opp(d)) || n.length < 2 || n.some(v => !linked(x + DIRS[d][0], y + DIRS[d][1], v))) })
+    .sort((p, q) => linked(x, y, q) - linked(x, y, p)).slice(0, 2)
+  track[key(x, y)] = []; delete props[key(x, y)]
+  for (const d of near) { addDir(x, y, d); addDir(x + DIRS[d][0], y + DIRS[d][1], opp(d)) }
+  const set = track[key(x, y)]
+  if (set.length === 1) set.push(opp(set[0])); else if (!set.length) set.push(3, 1)
+  Sound.clack()
+}
+function isLoop (x, y) {
+  const set = dirsAt(x, y); if (!set || set.length < 2) return false
+  let s = { x, y, a: set[0], b: exitDir(set, set[0]) }; const s0 = s
+  for (let i = 0; i < 160; i++) { s = nextSeg(s); if (!s) return false; if (s.x === s0.x && s.y === s0.y && s.a === s0.a) return true }
+  return false
+}
+function rubOut (x, y) {
+  const k = key(x, y)
+  if (props[k]) { delete props[k]; Sound.pop(); return true }
+  if (!track[k]) return false
+  delete track[k]; Sound.pop()
+  DIRS.forEach(([dx, dy], d) => { const n = key(x + dx, y + dy); if (track[n]) { track[n] = track[n].filter(v => v !== opp(d)); if (!track[n].length) delete track[n] } })
+  return true
+}
+function cellSegs () {
+  const out = []; let stops = ''
+  for (const k in track) {
+    const [x, y] = k.split(',').map(Number); const set = track[k]
+    if (set.length === 1) {
+      out.push({ x, y, a: set[0], b: null }); const [dx, dy] = DIRS[set[0]]
+      stops += `<g transform="translate(${x * 100 + 50 - dx * 4} ${y * 100 + 50 - dy * 4}) rotate(${set[0] % 2 ? 0 : 90})"><rect x="-8" y="-34" width="16" height="68" rx="6" fill="#e5382c"/><path d="M0 -20V-8M0 8V20" stroke="#fff" stroke-width="10"/></g>`
+    } else if (set.length === 3) {
+      const stem = set.find(d => !set.includes(opp(d))); out.push({ x, y, a: stem, b: (stem + 1) % 4 }, { x, y, a: (stem + 1) % 4, b: (stem + 3) % 4 })
+    } else if (set.length === 4) out.push({ x, y, a: 0, b: 2 }, { x, y, a: 3, b: 1 })
+    else out.push({ x, y, a: set[0], b: set[1] })
+  }
+  return trackArt(out) + stops
+}
+const propsArt = () => Object.entries(props).map(([k, [t, v]]) => [k.split(',').map(Number), t, v]).sort((p, q) => flip ? p[0][0] - q[0][0] : p[0][1] - q[0][1])
+  .map(([[x, y], t, v]) => prop(PROPS[t][v % PROPS[t].length], x, y, 0.98, stroke?.fresh === key(x, y) ? 'pop' : '')).join('')
+function renderBuild () {
+  frame([[1, ground()], [0, edge()], [1, cellSegs(), 'rails'], [0, propsArt(), 'props'], [1, carsArt(), 'train'], [0, ridersArt(), 'riders'], [0, '', 'fx']])
+  drawTrain(); renderTools()
+}
+function refresh () { $('rails').innerHTML = cellSegs(); $('props').innerHTML = propsArt(); drawTrain() }
+const TOOLS = {
+  track: ['Build track', () => pieceArt('13')],
+  tree: ['Trees', () => `<svg viewBox="-50 -52 100 100">${PROPS.tree[0]}</svg>`],
+  house: ['Houses', () => `<svg viewBox="-50 -52 100 100">${PROPS.house[0]}</svg>`],
+  animal: ['Animals', () => `<svg viewBox="-42 -46 84 84">${ANIMALS.cow}</svg>`],
+  rub: ['Wipe away', () => '<svg viewBox="-50 -50 100 100"><g transform="rotate(-24)"><rect x="-36" y="-20" width="72" height="42" rx="10" fill="#ff86b3"/><path d="M-36 0H-6V22H-26Q-36 22 -36 12Z" fill="#d85a8a"/><path d="M-6 -20H26Q36 -20 36 -10V12Q36 22 26 22H-6Z" fill="#fff" stroke="#c9d3dc" stroke-width="3"/></g></svg>']
+}
+function renderTools () {
+  tray.className = 'tools'
+  tray.innerHTML = Object.entries(TOOLS).map(([k, [name, art]]) => `<button class="tool ${tool === k ? 'on' : ''}" data-tool="${k}" aria-label="${name}" aria-pressed="${tool === k}">${art()}</button>`).join('') +
+    `<button class="tool act" id="moreWagons" aria-label="Add a wagon"><svg viewBox="-52 -52 104 104"><g transform="translate(-6 10) scale(.98)">${wagon(0)}</g><circle cx="26" cy="-26" r="20" fill="#1c9c4b"/><path d="M26 -37V-15M15 -26H37" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg></button>` +
+    `<button class="tool act" id="undoBtn" aria-label="Undo"><svg viewBox="0 0 100 100"><path d="M34 34H60A20 20 0 0 1 60 76H36" fill="none" stroke="#16324f" stroke-width="11" stroke-linecap="round"/><path d="M42 12L16 34L42 56Z" fill="#16324f"/></svg></button>` +
+    `<button class="tool act" id="wipeBtn" aria-label="Start again">${redoArt}</button>` +
+    `<button class="tool go ${running ? 'stop' : ''}" id="runBtn" aria-label="${running ? 'Stop' : 'Go'}">${running ? '<svg viewBox="0 0 200 95"><rect x="70" y="18" width="60" height="60" rx="12" fill="#fff"/></svg>' : goArt}</button>`
+}
+function cellAt (e) {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(board.getScreenCTM().inverse())
+  const [x, y] = flip ? [p.y, p.x] : [p.x, p.y]
+  return { x: Math.floor(x / 100), y: Math.floor(y / 100), px: x, py: y }
+}
+board.addEventListener('pointerdown', e => {
+  Sound.unlock(); if (stroke || !e.isPrimary) return
+  const c = cellAt(e)
+  if (train?.at && Math.hypot(c.px - train.at[0], c.py - train.at[1]) < 48) { stroke = { toot: true, x: c.x, y: c.y, before: mode === 'build' ? pack() : '' }; if (mode === 'build') board.setPointerCapture(e.pointerId); else { stroke = null; Sound.whistle(); Sound.say('choo') } return }
+  if (mode !== 'build' || !inside(c.x, c.y)) return
+  board.setPointerCapture(e.pointerId)
+  stroke = { x: c.x, y: c.y, before: pack(), moved: 0 }
+  if (tool === 'rub') { if (rubOut(c.x, c.y)) { trackChanged(); refresh() } } else if (tool !== 'track') putProp(c)
+})
+board.addEventListener('pointermove', e => {
+  if (!stroke || mode !== 'build') return
+  const c = cellAt(e); c.x = Math.max(0, Math.min(COLS - 1, c.x)); c.y = Math.max(0, Math.min(ROWS - 1, c.y))
+  if (c.x === stroke.x && c.y === stroke.y) return
+  if (tool !== 'track' && tool !== 'rub') return
+  // Ignore a finger that only just crossed the line, so strokes do not wander into the next row.
+  const depth = Math.min(Math.abs(c.px - (c.x > stroke.x ? c.x * 100 : (c.x + 1) * 100)) + (c.x === stroke.x ? 99 : 0), Math.abs(c.py - (c.y > stroke.y ? c.y * 100 : (c.y + 1) * 100)) + (c.y === stroke.y ? 99 : 0))
+  if (depth < 16) return
+  stroke.toot = false
+  while (stroke.x !== c.x || stroke.y !== c.y) {
+    const dx = Math.abs(c.x - stroke.x) >= Math.abs(c.y - stroke.y) ? Math.sign(c.x - stroke.x) : 0; const dy = dx ? 0 : Math.sign(c.y - stroke.y)
+    const nx = stroke.x + dx; const ny = stroke.y + dy
+    if (tool === 'track') join(stroke.x, stroke.y, nx, ny); else rubOut(nx, ny)
+    stroke.x = nx; stroke.y = ny; stroke.moved = (stroke.moved || 0) + 1
+  }
+  trackChanged(); refresh()
+})
+const lift = () => {
+  if (!stroke) return
+  const s = stroke
+  if (s.toot) { Sound.whistle(); Sound.say('choo') } else if (tool === 'track' && !s.moved) tapTrack(s.x, s.y)
+  trackChanged(); if (pack() !== s.before) remember(s.before)
+  refresh(); stroke = null
+  if (tool === 'track' && !s.toot) {
+    if (!told.loop && isLoop(s.x, s.y)) { told.loop = 1; Sound.cheer(); Sound.say('loop', ...(running ? [] : ['push'])) } else if (!told.push && !running && Object.keys(track).length > 4) { told.push = 1; Sound.say('push') }
+  }
+}
+board.addEventListener('pointerup', lift); board.addEventListener('pointercancel', lift)
+function putProp ({ x, y }) {
+  if (dirsAt(x, y)) return Sound.boing()
+  const old = props[key(x, y)]
+  const v = old?.[0] === tool ? old[1] + 1 : variant[tool]++
+  props[key(x, y)] = [tool, v]; stroke.fresh = key(x, y); Sound.pop(); save(); refresh()
+}
+
+// ---------- buttons ----------
+let drag = null
+tray.addEventListener('pointerdown', e => {
+  Sound.unlock(); const b = e.target.closest('.piece[data-k]'); if (!b || busy || drag || !e.isPrimary) return
+  e.preventDefault(); const r = b.getBoundingClientRect()
+  drag = { b, r, k: b.dataset.k, x: e.clientX, y: e.clientY, id: e.pointerId, g: makeGhost(b.dataset.k, r) }
+  drag.g.style.transform = `translate(${r.left}px,${r.top}px)`; b.classList.add('away'); Sound.pop()
+})
+addEventListener('pointermove', e => { if (drag?.id === e.pointerId) drag.g.style.transform = `translate(${drag.r.left + e.clientX - drag.x}px,${drag.r.top + e.clientY - drag.y}px)` })
+const drop = e => {
+  if (drag?.id !== e.pointerId) return
+  const d = drag; drag = null
+  const tap = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 14; const t = tray.getBoundingClientRect()
+  const onBoard = !(e.clientX >= t.left && e.clientX <= t.right && e.clientY >= t.top && e.clientY <= t.bottom)
+  if (e.type === 'pointerup' && (tap || onBoard)) tryPiece(d.k, d.b, d.g); else { d.g.remove(); d.b.classList.remove('away') }
+}
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop)
+tray.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  Sound.unlock()
+  if (b.dataset.k) { if (e.detail === 0 && !busy) tryPiece(b.dataset.k, b); return }
+  if (b.dataset.tool) { tool = b.dataset.tool; Sound.pop(); renderTools(); if (tool === 'track') Sound.say('draw'); else Sound.say(tool); return }
+  if (b.id === 'goBtn') { running = true; Sound.whistle(); Sound.say('aboard', 'choo'); renderFix() }
+  if (b.id === 'toot') Sound.whistle()
+  if (b.id === 'nextBtn') { Sound.pop(); if (done.length === 8 && level === 7) menu(true); else startLevel((level + 1) % 8) }
+  if (b.id === 'runBtn') {
+    if (!train) return Sound.say('first')
+    running = !running; train.wait = false
+    if (running) { if (!nextSeg(train.segs.at(-1)) && train.head >= total() - 2) { if (total() > 60) turnBack() } Sound.whistle(); Sound.say('aboard') }
+    renderTools()
+  }
+  if (b.id === 'moreWagons') {
+    remember(pack()); wagons = wagons >= 5 ? 1 : wagons + 1
+    $('train').innerHTML = carsArt(); $('riders').innerHTML = ridersArt(); save(); Sound.clack()
+    if (wagons > 1) Sound.say('wagon'); if (train && !running) spawn(); drawTrain()
+  }
+  if (b.id === 'undoBtn') { Sound.pop(); if (undo.length) { unpack(undo.pop()); if (train) trackChanged(); else spawn(); save(); renderBuild() } }
+  if (b.id === 'wipeBtn' && (Object.keys(track).length || Object.keys(props).length)) { remember(pack()); track = {}; props = {}; train = null; running = false; save(); renderBuild(); Sound.say('clean', 'draw') }
+})
+$('homeBtn').onclick = () => { Sound.unlock(); Sound.pop(); menu(true) }
+$('again').onclick = () => { Sound.unlock(); again() }
+function again () {
+  if (mode === 'build') Sound.say(tool === 'track' ? (Object.keys(track).length > 4 && !running ? 'push' : 'draw') : tool)
+  else if (arrived) Sound.say('next'); else if (running) Sound.say('choo'); else Sound.say(...(solved ? ['ready'] : ['need_' + LEVELS[level].who, ...prompt(), 'tap']))
+}
+// A gentle reminder if nothing has happened for a while.
+let touched = 0; let nudges = 0
+addEventListener('pointerdown', () => { touched = performance.now(); nudges = 0 }, true)
+setInterval(() => {
+  const now = performance.now()
+  if (mode !== 'fix' || document.hidden || running || Sound.talking || nudges > 1 || !Sound.ctx) return
+  if (now - Math.max(touched, Sound.lastAt) > 14000) { nudges++; arrived ? Sound.say('next') : solved ? Sound.say('ready') : Sound.say(...prompt()) }
+}, 1500)
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Sound.hush(); Sound.ctx?.suspend() } else Sound.ctx?.resume().catch(() => {}) })
+
+// ---------- menu ----------
+function show (what) { $('menu').hidden = what !== 'menu'; $('game').hidden = what === 'menu'; fit(false) }
+function menu (open) {
+  mode = 'menu'; running = false; train = null; stroke = null; drag?.g.remove(); drag = null; $('ghost')?.remove(); busy = false; Sound.hush(); show('menu')
+  $('play').hidden = open; $('cards').hidden = $('friends').hidden = !open
+  $('friends').innerHTML = LEVELS.map((l, i) => `<button data-i="${i}" class="${done.includes(l.who) ? 'home' : ''}" aria-label="${l.who}${done.includes(l.who) ? ', home' : ''}"><svg viewBox="-46 -46 92 92">${ANIMALS[l.who]}</svg></button>`).join('')
+  if (open) Sound.say('menu')
+}
+$('play').onclick = () => { Sound.unlock(); Sound.whistle(); menu(true); Sound.say('hello', 'menu') }
+$('goFix').onclick = () => { Sound.unlock(); Sound.pop(); const i = LEVELS.findIndex(l => !done.includes(l.who)); startLevel(i < 0 ? 0 : i) }
+$('goBuild').onclick = () => { Sound.unlock(); Sound.pop(); startBuild() }
+$('friends').onclick = e => { const b = e.target.closest('button'); if (b) { Sound.unlock(); Sound.pop(); startLevel(+b.dataset.i) } }
+$('fixArt').innerHTML = `<g transform="translate(0 4) scale(1.45)">${ANIMALS.bunny}</g>`
+$('buildArt').innerHTML = `<g transform="translate(-50 -34) scale(1)">${trackArt([{ x: 0, y: 0, a: 3, b: 1 }])}</g><g transform="translate(4 -8) scale(1.12)">${HAMMER}</g>`
+{ // the picture behind the title
+  const side = (x, body, dark) => `<g transform="translate(${x} 0)"><rect x="-62" y="-66" width="124" height="54" rx="12" fill="${body}"/><path d="M-62 -34H62V-24Q62 -12 50 -12H-50Q-62 -12 -62 -24Z" fill="${dark}"/><path d="M62 -22H86" stroke="#2b2b38" stroke-width="9"/><circle cx="-34" cy="-6" r="17" fill="#2b2b38"/><circle cx="34" cy="-6" r="17" fill="#2b2b38"/><circle cx="-34" cy="-6" r="7" fill="#ffcf3f"/><circle cx="34" cy="-6" r="7" fill="#ffcf3f"/></g>`
+  const pal = (x, n) => `<g transform="translate(${x} -88) scale(1.15)">${ANIMALS[n]}</g>`
+  $('poster').innerHTML = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#79c9f0"/><stop offset="1" stop-color="#d9f2f4"/></linearGradient></defs>
+  <rect width="1200" height="800" fill="url(#sky)"/><circle cx="1010" cy="130" r="74" fill="#ffd94a"/>
+  <g fill="#fff"><path d="M120 190a36 36 0 0 1 62-28a48 48 0 0 1 88 14a32 32 0 0 1 10 62H142a26 26 0 0 1-22-48Z"/><path d="M840 262a26 26 0 0 1 46-20a36 36 0 0 1 64 10a24 24 0 0 1 8 46H858a20 20 0 0 1-18-36Z" opacity=".85"/></g>
+  <path d="M0 520Q180 380 420 490T860 450T1200 500V800H0Z" fill="#a8dc93"/><path d="M0 590Q260 480 560 570T1200 540V800H0Z" fill="#8bcf6b"/>
+  <g transform="translate(150 560)">${PROPS.tree[0]}</g><g transform="translate(1070 552) scale(1.25)">${PROPS.tree[1]}</g><g transform="translate(985 562)">${PROPS.tree[2]}</g><g transform="translate(262 556) scale(.8)">${PROPS.tree[1]}</g>
+  <path d="M0 650H1200V800H0Z" fill="#6bb54a"/><rect y="712" width="1200" height="26" fill="#a8713a"/><path d="M0 725H1200" stroke="#7a4a22" stroke-width="26" stroke-dasharray="22 22"/><rect y="700" width="1200" height="11" fill="#cdd6de"/><rect y="708" width="1200" height="5" fill="#4a5563"/>
+  <g transform="translate(0 690)">${pal(372, 'bunny')}${pal(520, 'bear')}${pal(224, 'duck')}${side(224, '#8a4fc0', '#653494')}${side(372, '#ffc21f', '#d1920a')}${side(520, '#2f7fc4', '#1e5c94')}
+  <g transform="translate(700 0)"><rect x="-78" y="-138" width="82" height="118" rx="10" fill="#1f4e8c"/><rect x="-90" y="-152" width="106" height="20" rx="10" fill="#e5382c"/><rect x="-62" y="-118" width="50" height="42" rx="8" fill="#d9f2f4"/><rect x="0" y="-92" width="122" height="66" rx="30" fill="#e5382c"/><path d="M0 -52H122Q118 -26 92 -26H0Z" fill="#b92a20"/><path d="M58 -90V-122H50L46 -140H94L90 -122H82V-90Z" fill="#2b2b38"/><rect x="-80" y="-34" width="206" height="18" rx="8" fill="#2b2b38"/><circle cx="104" cy="-62" r="11" fill="#fff"/><circle cx="108" cy="-61" r="5" fill="#1d1d2b"/><path d="M92 -42Q106 -34 118 -44" stroke="#1d1d2b" stroke-width="4" fill="none" stroke-linecap="round"/>${[[-46, 24], [24, 19], [84, 19]].map(([x, r]) => `<circle cx="${x}" cy="${8 - r}" r="${r}" fill="#2b2b38"/><circle cx="${x}" cy="${8 - r}" r="${r * 0.45}" fill="#ffcf3f"/>`).join('')}</g>
+  <g fill="#fff"><circle cx="760" cy="-172" r="20"/><circle cx="728" cy="-206" r="27" opacity=".9"/><circle cx="680" cy="-242" r="35" opacity=".75"/></g></g>`
+}
+function fit (redraw = true) {
+  const s = $('stage').getBoundingClientRect(); if (!s.width) return
+  const now = s.height > s.width; const changed = now !== flip; flip = now
+  if (redraw && changed) { if (mode === 'fix') renderFix(); if (mode === 'build') renderBuild() }
+}
+addEventListener('resize', () => fit())
+new ResizeObserver(() => fit()).observe($('stage'))
+document.addEventListener('contextmenu', e => e.preventDefault())
+document.addEventListener('gesturestart', e => e.preventDefault())
+menu(false); raf = requestAnimationFrame(tick)
+window.tinyTracks = { get state () { return { mode, level, running, solved, arrived, train, track, wagons, gap, opts, flip } } }
+}
+</script>
+</body>
+</html>

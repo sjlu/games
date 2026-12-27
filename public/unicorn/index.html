@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unicorn jump</title>
+<meta name="description" content="A one-tap jumping game for little kids. Help the unicorn jump, catch six stars and make a rainbow. Every instruction is spoken.">
+<meta name="theme-color" content="#a8328f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Unicorn">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#8fdcff}
+body{font:16px/1.4 "Titan One","Arial Rounded MT Bold",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+canvas:focus{outline:none}
+h1{position:absolute;margin:0;left:0;right:0;top:max(24px,7%);text-align:center;font-weight:400;font-size:clamp(38px,9vw,76px);line-height:1.05;color:#fff;-webkit-text-stroke:14px #a8328f;paint-order:stroke fill;filter:drop-shadow(0 5px 0 #7a1f68);pointer-events:none;transition:opacity .4s,transform .4s}
+.on h1{opacity:0;transform:translateY(-30px)}
+button{position:absolute;border:0;padding:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;color:#fff;background:#a8328f}
+button:focus-visible{outline:5px solid #fff;outline-offset:3px}
+button svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+#snd{right:12px;top:12px;width:52px;height:52px}
+#snd svg{width:26px;height:26px}
+#snd .x{display:none}#snd[aria-pressed=true] .x{display:inline}#snd[aria-pressed=true] .w{display:none}
+#next{--d:min(124px,17vh);left:calc(50% - var(--d)/2);bottom:3vh;width:var(--d);height:var(--d);background:#a8328f;box-shadow:0 0 0 7px #fff;animation:beat 1s infinite alternate ease-in-out}
+#next svg{width:60%;height:60%}
+@keyframes beat{to{transform:scale(1.1)}}
+#say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){h1{transition:none}#next{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="application" aria-label="Unicorn game. Tap anywhere, or press space, to jump. Left and right arrows pick a unicorn."></canvas>
+<h1>Unicorn jump</h1>
+<button id="next" aria-label="Play some more" hidden><svg viewBox="0 0 24 24" stroke-width="3.5"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg></button>
+<button id="snd" aria-label="Sound off" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+<div id="say" aria-live="polite"></div>
+<script>
+{
+// ---------- things to change ----------
+const SPEED = 270;        // how fast the unicorn runs
+const HELP = 420;         // a tap this far before something always clears it (bigger is easier)
+const UNICORNS = [        // coat, shade, then four mane colours
+  {coat:'#ffffff', shade:'#dcd6f2', mane:['#ff5fa2','#ff8fc4','#ffb3d9','#c77dff']},
+  {coat:'#fff3c9', shade:'#f0d58c', mane:['#ff4d4d','#ff9d2e','#3fbf5f','#3f8cff']},
+  {coat:'#cdeeff', shade:'#9ccdec', mane:['#3f6fff','#2fb5e8','#4fd6c0','#8f6bff']}
+];
+const STARS = [['red','#ff3b3b'],['orange','#ff9320'],['yellow','#ffd91f'],['green','#3fc552'],['blue','#3192ff'],['purple','#a04dff']];
+const WORLDS = [
+  {name:'meadow', sky:['#5cc4f5','#d8f5ff'], far:'#a6dd86', near:'#79c95a', ground:'#4fae3d', edge:'#6cc653', things:['puddle','log','mushroom']},
+  {name:'beach',  sky:['#38bdf0','#fff1c4'], far:'#39a9dd', near:'#5cc9e8', ground:'#f3cf86', edge:'#fbe2a8', things:['crab','sandcastle','puddle']},
+  {name:'snow',   sky:['#2c2f80','#9a86dd'], far:'#7f86cf', near:'#b4bdee', ground:'#e3ecff', edge:'#ffffff', things:['snowman','present','puddle']}
+];
+const LINES = {           // each line plays voice/<id>.mp3
+  pick:'Pick your unicorn!', go:'Let’s go! Jump and catch the stars!', tap:'Tap to jump!',
+  puddle:'Here comes a puddle!', log:'Here comes a log!', mushroom:'Here comes a mushroom!', sandcastle:'Here comes a sandcastle!',
+  crab:'Here comes a crab!', snowman:'Here comes a snowman!', present:'Here comes a present!',
+  red:'Red star!', orange:'Orange star!', yellow:'Yellow star!', green:'Green star!', blue:'Blue star!', purple:'Purple star!',
+  splash:'Splash! Silly unicorn!', boing:'Boing! Let’s try again!', whee:'Wheee!', more:'Keep going! We almost have a rainbow!',
+  rainbow:'You made a rainbow! Hooray!', next:'Tap the arrow to play some more!',
+  meadow:'Look! We’re in the flowers!', beach:'Look! We’re at the beach!', snow:'Brrr! Look at all the snow!'
+};
+
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const {sin,cos,PI,min,max,abs,sqrt,hypot,floor} = Math, R = Math.random, TAU = PI*2;
+const rnd = i => { const s = sin(i*127.1)*43758.5; return s-floor(s) };   // the same "random" number for the same i
+
+// ---------- sound ----------
+let ac = null, noise = null, muted = false, talking = null, turn = 0;
+try{ muted = localStorage.getItem('unicorn-muted')==='1' }catch(e){}
+function wake(){
+  try{
+    if(!ac){
+      ac = new (window.AudioContext||window.webkitAudioContext)();
+      noise = ac.createBuffer(1,ac.sampleRate*.5,ac.sampleRate);
+      const d = noise.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=R()*2-1;
+    }
+    if(ac.state!=='running'&&!document.hidden) ac.resume().catch(()=>{});
+  }catch(e){}
+}
+function tone(f0,f1,len,vol,type='sine',wait=0){
+  if(muted||!ac) return;
+  const t=ac.currentTime+wait, o=ac.createOscillator(), v=ac.createGain();
+  o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+len);
+  v.gain.setValueAtTime(.0001,t); v.gain.exponentialRampToValueAtTime(vol,t+.01); v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(v).connect(ac.destination); o.start(t); o.stop(t+len+.02);
+}
+function hiss(freq,len,vol,wait=0){
+  if(muted||!ac) return;
+  const t=ac.currentTime+wait, s=ac.createBufferSource(), f=ac.createBiquadFilter(), v=ac.createGain();
+  s.buffer=noise; f.type='bandpass'; f.frequency.value=freq; f.Q.value=.9;
+  v.gain.setValueAtTime(vol,t); v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  s.connect(f).connect(v).connect(ac.destination); s.start(t); s.stop(t+len);
+}
+const chime = n => [0,4,7,12].forEach((k,i)=>tone(392*2**((n*2+k)/12),392*2**((n*2+k)/12),.4,.14,'triangle',i*.07));
+const cheer = () => [523,659,784,1047,1319].forEach((f,i)=>tone(f,f,.45,.15,'triangle',i*.11));
+const clips = {};
+for(const k in LINES) (async()=>{
+  const r=await fetch(`voice/${k}.mp3`); if(!r.ok) throw r.status;
+  clips[k]=await new OfflineAudioContext(1,1,44100).decodeAudioData(await r.arrayBuffer());
+})().catch(()=>{});
+function hush(){ turn++; try{ talking?.stop() }catch(e){} talking=null; try{ speechSynthesis.cancel() }catch(e){} }
+// Speaks the lines in order. A new call cuts off the old one.
+async function say(...keys){
+  hush(); const mine=turn;
+  for(const k of keys){
+    $('say').textContent=LINES[k];
+    if(muted) continue;
+    if(ac&&clips[k]) await new Promise(done=>{
+      const s=talking=ac.createBufferSource(); s.buffer=clips[k]; s.connect(ac.destination); s.onended=done; s.start();
+    });
+    else try{ const u=new SpeechSynthesisUtterance(LINES[k]); u.lang='en-US'; speechSynthesis.speak(u) }catch(e){}   // no recording: the device's own voice
+    if(mine!==turn) return;
+  }
+  talking=null;
+}
+
+// ---------- layout: the view is W by H units, at least 600 tall and 560 wide ----------
+let W=1000, H=600, S=1, G=456, UX=200, dpr=1;
+function fit(){
+  const w=innerWidth, h=innerHeight; dpr=min(devicePixelRatio||1,2);
+  S=min(h/600,w/560); W=w/S; H=h/S; G=H*.76; UX=max(140,min(W*.24,300));
+  cv.width=w*dpr; cv.height=h*dpr;
+}
+addEventListener('resize',fit); fit();
+
+// ---------- the game ----------
+let mode='pick', world=0, who=0, sel=0, got=0, misses=0, cam=0, speed=0, clock=0, spawnIn=1, fade=1;
+let ob=null, castle=null, waiting=false, nag=0, partyT=0, lastThing='', fly=null, bits=[], met={};
+let bands=[0,0,0,0,0,0];
+const uni={x:0,y:0,vy:0,grav:1500,air:false,flip:0,flipped:false,again:false,phase:0,squash:0};
+const herd=UNICORNS.map(()=>({x:null,hop:0}));
+
+function burst(x,y,n,colors,pow=260,grav=500){
+  for(let i=0;i<(calm?n/3:n);i++){ const a=R()*TAU, p=pow*(.3+R()*.7); bits.push({x,y,vx:cos(a)*p,vy:sin(a)*p-pow*.4,g:grav,r:4+R()*6,c:colors[floor(R()*colors.length)],life:1,d:.8+R()*.7}) }
+}
+// Leaves the ground (or flips in the air) so the unicorn peaks at `top` and lands after `T` seconds.
+function launch(T,top=190){
+  const y0=uni.y; top=max(top,y0+50);
+  uni.grav=(sqrt(2*top)+sqrt(2*(top-y0)))**2/T**2; uni.vy=sqrt(2*uni.grav*(top-y0)); uni.air=true;
+}
+function jump(){
+  if(mode==='pick'||fade>.6) return;
+  let T=1;
+  const gap=ob&&!ob.done ? ob.x-cam-UX : 1e9;
+  if(uni.air&&uni.flipped){ uni.again=gap<HELP&&!ob.clear; return }   // jump again on landing
+  if(gap<HELP&&gap>-20){ ob.clear=true; T=max(1,(gap+ob.w/2+55)/SPEED) }
+  if(uni.air){
+    uni.flipped=true; uni.flip=calm?0:1; launch(max(T,.95),230); burst(UX,G-uni.y-70,14,UNICORNS[who].mane,200,150);
+    [784,988,1175,1568].forEach((f,i)=>tone(f,f*1.05,.16,.09,'sine',i*.05));
+    if(!talking&&R()<.4) say('whee');
+  }else{
+    launch(T); tone(300,760,.22,.2); burst(UX-20,G-6,8,['#ffffff',WORLDS[world].edge],130,200);
+  }
+  if(waiting){ waiting=false; if(turn&&$('say').textContent===LINES.tap) hush() }
+}
+function pick(i){
+  who=i; mode='run'; world=0; uni.x=herd[i].x??UX; uni.y=uni.vy=0; uni.air=false; document.body.classList.add('on');
+  tone(523,1047,.3,.2,'triangle'); startWorld(); say('go');
+}
+function startWorld(){ got=0; misses=1; ob=castle=fly=null; bands.fill(0); spawnIn=1.6; partyT=0; lastThing=''; waiting=false; $('next').hidden=true }
+function spawn(){
+  const w=WORLDS[world], pool=w.things.filter(k=>k!==lastThing), k=met[world]?pool[floor(R()*pool.length)]:w.things[0];
+  met[world]=1; lastThing=k;
+  ob={k,x:cam+W+90,w:THINGS[k].w,h:THINGS[k].h,star:true,slow:misses>0,clear:false,done:false,hit:0};
+  if(!talking) say(k);
+}
+function miss(){
+  misses++; ob.done=true; ob.hit=1; ob.lost=true;
+  if(ob.k==='puddle'){ burst(UX+20,G,30,['#6fd0ff','#b9ecff','#ffffff'],330,900); hiss(900,.5,.5); hiss(2200,.3,.3,.05); uni.squash=1; say('splash') }
+  else{ launch(.95,130); tone(220,520,.16,.3); tone(520,180,.3,.25,'sine',.16); burst(UX+40,G-50,8,['#ffffff','#ffe14d'],180,300); say('boing') }
+}
+function catchStar(){
+  const n=got++, [name,c]=STARS[n]; misses=0; ob.star=false; ob.done=true;
+  fly={n,c,x:ob.x-cam,y:starY(),t:0}; burst(fly.x,fly.y,22,[c,'#ffffff','#fff3a8']); chime(n);
+  if(n===3) say(name,'more'); else say(name);
+}
+const starY=()=>G-262+sin(clock*3)*8;
+
+function step(dt){
+  clock+=dt; fade=max(0,fade-dt*1.6);
+  // particles, the flying star and the rainbow
+  for(const b of bits){ b.x+=(b.vx-(b.sky?0:speed))*dt; b.y+=b.vy*dt; b.vy+=b.g*dt; b.life-=dt/b.d } bits=bits.filter(b=>b.life>0);
+  if(fly&&(fly.t+=dt/.8)>=1){ bands[fly.n]=.001; fly=null }
+  bands=bands.map(b=>b>0?min(1,b+dt*1.1):0);
+  if(mode==='pick'){
+    speed=0; herd.forEach((u,i)=>{ u.x=W*(i+.5)/3+(W<700?-4:0); u.hop=max(0,sin(clock*2.2-i*1.1))**3*(calm?0:26) }); return;
+  }
+  uni.x+=(UX-uni.x)*min(1,dt*4);
+  // how fast to run: slow down and wait at a thing when help is on, stop at the castle
+  let want=SPEED;
+  if(ob&&!ob.done&&ob.slow&&!ob.clear&&!uni.air){
+    const left=ob.x-cam-UX-ob.w/2-105; want=left<150?max(0,left*2):SPEED;
+    if(left<4){ want=0; if(!waiting){ waiting=true; nag=0 } }
+  }
+  if(castle){ const left=castle.x-cam-castleX(); want=left<200?max(0,left*1.8):SPEED; if(left<8&&!partyT) party() }
+  if(waiting&&(nag-=dt)<=0){ nag=5; say('tap') }
+  speed = uni.air&&!castle ? SPEED : speed+(want-speed)*min(1,dt*9);
+  if(want===0&&speed<3) speed=0;
+  cam+=speed*dt;
+  // the jump
+  if(uni.air){
+    uni.vy-=uni.grav*dt; uni.y+=uni.vy*dt;
+    if(uni.y<=0&&uni.vy<0){ uni.y=0; uni.air=uni.flipped=false; uni.flip=0; uni.squash=1; const more=uni.again; uni.again=false; hiss(300,.09,.3); burst(UX,G,6,['#ffffff',WORLDS[world].edge],110,250); if(more) jump() }
+  }else{
+    const p=uni.phase; uni.phase+=speed*dt/26;
+    if(speed>60&&floor(p/PI)!==floor(uni.phase/PI)) tone(190,120,.05,.07,'triangle');
+  }
+  if(uni.flip>0) uni.flip=max(0,uni.flip-dt/.75);
+  uni.squash=max(0,uni.squash-dt*4);
+  // things to jump over
+  if(ob){
+    const gap=ob.x-cam-UX;
+    if(!ob.done){
+      if(!ob.clear&&uni.air&&uni.y>ob.h*.6+12&&gap<ob.w/2+45) { ob.clear=true; launch((gap+ob.w/2+55)/SPEED,uni.y+50) }   // already over it: float across
+      if(ob.clear&&uni.air&&gap<30) catchStar();
+      else if(!ob.clear&&gap<ob.w/2+(ob.k==='puddle'?-25:38)) miss();
+    }
+    ob.hit=max(0,ob.hit-dt*1.6);
+    if(ob.done&&spawnIn<=0&&gap<-90) spawnIn=.7;
+    if(gap<-UX-160) ob=null;
+  }
+  if(spawnIn>0&&(spawnIn-=dt)<=0){
+    if(got<6) spawn(); else if(!castle) castle={x:cam+W+260};
+  }
+  if(partyT){
+    const was=partyT; partyT+=dt; const every=t=>floor(was/t)!==floor(partyT/t);
+    if(every(calm?1.6:.55)) burst(W*(.12+R()*.76),G*(.12+R()*.4),20,STARS.map(s=>s[1]),240,220);
+    if(was<3.2&&partyT>=3.2){ $('next').hidden=false; say('next') }
+    if(partyT>4&&every(14)) say('next');
+  }
+}
+const castleX=()=>min(W-150,max(UX+230,W*.66));
+function party(){ partyT=.01; say('rainbow'); cheer(); setTimeout(cheer,700) }
+function onward(){
+  if($('next').hidden) return;
+  fade=1; world++; tone(523,1047,.3,.2,'triangle');
+  if(world>=WORLDS.length){ world=0; mode='pick'; startWorld(); spawnIn=0; document.body.classList.remove('on'); say('pick') }
+  else{ startWorld(); say(WORLDS[world].name) }
+}
+
+// ---------- drawing ----------
+const fill=(c,f)=>{ g.fillStyle=c; g.beginPath(); f(); g.fill() };
+const oval=(c,x,y,rx,ry=rx,a=0)=>fill(c,()=>g.ellipse(x,y,rx,ry,a,0,TAU));
+const box=(c,x,y,w,h,r=0)=>fill(c,()=>g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h));
+const poly=(c,...p)=>fill(c,()=>{ g.moveTo(p[0],p[1]); for(let i=2;i<p.length;i+=2) g.lineTo(p[i],p[i+1]); g.closePath() });
+const line=(c,w,f)=>{ g.strokeStyle=c; g.lineWidth=w; g.lineCap=g.lineJoin='round'; g.beginPath(); f(); g.stroke() };
+const at=(x,y,s,f,a=0)=>{ g.save(); g.translate(x,y); if(a) g.rotate(a); if(s!==1) g.scale(s,s); f(); g.restore() };
+
+function star(c,r,face=true){
+  const p=()=>{ for(let i=0;i<10;i++){ const a=i*PI/5-PI/2, q=i%2?r*.56:r; g[i?'lineTo':'moveTo'](cos(a)*q,sin(a)*q) } g.closePath() };
+  line('#fff',r*.62,p); line(c,r*.3,p); fill(c,p);
+  if(face){ oval('#2b1a3d',-r*.24,-r*.06,r*.09,r*.13); oval('#2b1a3d',r*.24,-r*.06,r*.09,r*.13); line('#2b1a3d',r*.08,()=>g.arc(0,r*.1,r*.17,.2,PI-.2)) }
+}
+// Drawn with the hooves on 0,0, facing right, about 200 tall.
+function unicorn(u,{phase=0,run=0,air=false,rot=0,squash=0,happy=false}){
+  const t=clock, flow=run*10+(air?14:0);
+  g.save(); g.scale(1+squash*.08,1-squash*.1);
+  if(rot){ g.translate(0,-80); g.rotate(-rot*TAU); g.translate(0,80) }
+  const bob=air?0:abs(sin(phase))*5*run;
+  g.translate(0,-bob);
+  const leg=(x,off,c,hoof,front)=>{
+    const a=air?(front?-.95:.85):sin(phase+off)*.62*run;
+    at(x,-44,1,()=>{ box(c,-10,-10,20,48,10); box(hoof,-11,30,22,15,6) },a);
+  };
+  // tail
+  u.mane.forEach((c,i)=>line(c,15,()=>{ const w=sin(t*4+i*.7)*6; g.moveTo(-46,-72+i*4); g.bezierCurveTo(-80-flow,-96+i*14+w,-78-flow,-46+i*12-w,-104-flow+i*8,-50+i*13+w) }));
+  leg(-20,PI,u.shade,u.mane[3],false); leg(40,0,u.shade,u.mane[3],true);
+  oval(u.coat,0,-66,54,35);
+  line(u.coat,44,()=>{ g.moveTo(28,-76); g.lineTo(48,-112) });
+  oval(u.shade,2,-42,34,8);oval(u.coat,0,-52,46,15);
+  leg(-34,0,u.coat,u.mane[0],false); leg(26,PI,u.coat,u.mane[0],true);
+  // ear, horn, head
+  poly(u.coat,34,-142,38,-176,58,-150); poly('#ffb3cf',41,-148,43,-166,53,-151);
+  poly('#ffc62e',62,-150,82,-146,92,-198);
+  line('#e89a10',3.5,()=>{ g.moveTo(67,-159); g.lineTo(81,-154); g.moveTo(74,-172); g.lineTo(85,-168); g.moveTo(81,-184); g.lineTo(88,-181) });
+  oval(u.coat,60,-126,35,31); oval(u.coat,82,-114,25,20); oval('#ffd3e2',90,-112,17,15);
+  oval('#d9799c',97,-116,2.6,3.6); line('#b04a72',3.4,()=>g.arc(86,-110,9,.35,1.75));
+  oval('#ff9dbd',57,-108,8,5.5);
+  if(happy) line('#2b1a3d',4.5,()=>g.arc(69,-126,8,PI+.2,-.2));
+  else{ oval('#2b1a3d',69,-128,6.5,9); oval('#fff',71.5,-131.500,2.4,3.2) ; line('#2b1a3d',2.6,()=>{ g.moveTo(63,-134); g.lineTo(57,-138); g.moveTo(65,-137); g.lineTo(61,-143) }) }
+  // mane
+  u.mane.forEach((c,i)=>line(c,17,()=>{ const w=sin(t*4+i*.8)*5; g.moveTo(50-i*7,-153+i*10); g.bezierCurveTo(22-i*5-flow,-158+i*16+w,34-i*8-flow*.5,-122+i*13,6-i*5-flow*1.4,-116+i*13+w) }));
+  line(u.mane[1],13,()=>{ g.moveTo(52,-154); g.quadraticCurveTo(68,-158,72+sin(t*4)*2,-144) });
+  g.restore();
+}
+const THINGS={
+  puddle:{w:120,h:0,draw(){ oval('#2f8fd6',0,12,66,15); oval('#5cc4f5',0,10,62,12); oval('#c4efff',-22,7,18,3.5); oval('#c4efff',20,13,9,2.2) }},
+  log:{w:104,h:46,draw(){ box('#8a5427',-54,-44,108,48,22); line('#6d3f1a',4,()=>{ g.moveTo(-30,-30); g.lineTo(14,-30); g.moveTo(-18,-14); g.lineTo(22,-14) }); oval('#e8b87a',40,-20,17,23); oval('#c98f4e',40,-20,11,15); oval('#e8b87a',40,-20,5,7); line('#3f8f34',5,()=>{ g.moveTo(-34,-42); g.lineTo(-36,-56) }); oval('#5dbb45',-28,-60,12,7,-.4); oval('#5dbb45',-46,-58,10,6,.4) }},
+  mushroom:{w:92,h:70,draw(){ box('#fff1dc',-19,-44,38,48,14); fill('#ef3e4a',()=>{ g.moveTo(-50,-34); g.bezierCurveTo(-50,-100,50,-100,50,-34); g.quadraticCurveTo(0,-24,-50,-34) }); for(const [x,y,r] of [[-24,-52,9],[4,-68,10],[29,-48,7]]) oval('#fff',x,y,r); oval('#2b1a3d',-7,-20,2.6,4); oval('#2b1a3d',7,-20,2.6,4); line('#2b1a3d',2.6,()=>g.arc(0,-14,5,.3,PI-.3)) }},
+  sandcastle:{w:112,h:66,draw(){ const c='#d99a45', d='#b87a2c'; box(c,-36,-42,72,46); for(const x of [-54,24]){ box(c,x,-58,30,62,3); for(const k of [0,11,22]) box(c,x+k-1,-67,9,12,2) } for(const k of [-20,-5,10]) box(c,k,-52,10,12,2); fill(d,()=>{ g.moveTo(-11,4); g.lineTo(-11,-14); g.arc(0,-14,11,PI,0); g.lineTo(11,4) }); box(d,-43,-46,8,12,4); box(d,35,-46,8,12,4); line('#8a5427',3.5,()=>{ g.moveTo(0,-50); g.lineTo(0,-86) }); poly('#ff5fa2',1,-88,28,-78,1,-68) }},
+  crab:{w:96,h:50,draw(){ const c='#f2502f', w=sin(clock*7)*.25; line('#c93a1d',6,()=>{ for(const s of [-1,1]) for(const k of [0,1,2]){ g.moveTo(s*(20+k*6),-16); g.lineTo(s*(38+k*7),-3+(k===1?0:3)) } }); for(const s of [-1,1]){ line(c,8,()=>{ g.moveTo(s*32,-28); g.lineTo(s*46,-44) }); at(s*48,-54,1,()=>{ fill(c,()=>{ g.moveTo(0,0); g.arc(0,0,15,-PI/2+.45,-PI/2-.45+TAU) }) },s*w) ; line(c,5,()=>{ g.moveTo(s*11,-40); g.lineTo(s*12,-56) }); oval('#fff',s*12,-60,8); oval('#2b1a3d',s*12-2,-60,3.6,4.5) } oval(c,0,-26,38,23); line('#7d1d0a',3.4,()=>g.arc(0,-26,11,.3,PI-.3)); oval('#ff8a6b',-20,-24,5,3.5); oval('#ff8a6b',20,-24,5,3.5) }},
+  snowman:{w:84,h:80,draw(){ oval('#c9d8f7',0,-24,40,32); oval('#fff',-2,-27,37,29); oval('#c9d8f7',0,-72,27,25); oval('#fff',-2,-74,25,23); box('#ff4d6d',-27,-58,54,11,5); box('#ff4d6d',8,-54,12,26,5); box('#3b2f7a',-26,-98,52,8,4); box('#3b2f7a',-17,-122,34,28,4); box('#ff4d6d',-17,-103,34,7); oval('#2b1a3d',-10,-78,3.2,4.2); oval('#2b1a3d',7,-78,3.2,4.2); poly('#ff8f2e',-4,-74,-28,-68,-4,-66); for(const y of [-36,-22]) oval('#3b2f7a',0,y,3.6) }},
+  present:{w:84,h:66,draw(){ box('#ff5fa2',-38,-50,76,54,5); box('#d93d7a',-38,-50,76,8); box('#ff7fb6',-43,-62,86,18,5); box('#ffd91f',-8,-62,16,66); for(const s of [-1,1]) line('#ffd91f',8,()=>{ g.moveTo(0,-64); g.bezierCurveTo(s*14,-98,s*42,-82,0,-64) }); oval('#ffb300',0,-66,7) }}
+};
+function castleArt(){
+  const wall='#ffd9ec', dark='#f3b3d3', roof='#a04dff', win='#7a4bc2';
+  const tower=(x,w,h,c,r)=>{ box(c,x-w/2,-h,w,h+4,3); poly(r,x-w/2-12,-h+3,x+w/2+12,-h+3,x,-h-w*1.15); line('#8a5427',4,()=>{ g.moveTo(x,-h-w*1.1); g.lineTo(x,-h-w*1.1-34) }); const f=sin(clock*5+x)*4; poly('#ffd91f',x+1,-h-w*1.1-35,x+30,-h-w*1.1-25+f,x+1,-h-w*1.1-14); fill(win,()=>{ g.moveTo(x-9,-h+58); g.lineTo(x-9,-h+36); g.arc(x,-h+36,9,PI,0); g.lineTo(x+9,-h+58) }) };
+  tower(0,86,238,dark,'#7f35dd'); tower(-88,62,170,wall,roof); tower(88,62,170,wall,roof);
+  box(wall,-92,-112,184,116); for(let x=-90;x<90;x+=30) box(wall,x,-126,18,18,3);
+  fill('#8a4a2a',()=>{ g.moveTo(-32,4); g.lineTo(-32,-50); g.arc(0,-50,32,PI,0); g.lineTo(32,4) });
+  line('#6b3519',4,()=>{ g.moveTo(0,2); g.lineTo(0,-80) }); oval('#ffd91f',-9,-34,4); oval('#ffd91f',9,-34,4);
+  STARS.forEach(([,c],i)=>oval(c,-62+(i%3)*0+(i<3?0:124),-28-(i%3)*24,8));
+}
+function hills(c,par,base,amp,len){
+  const o=cam*par; fill(c,()=>{ g.moveTo(-10,H); for(let x=-10;x<=W+20;x+=20) g.lineTo(x,G-base-amp*(sin((x+o)/len)+.5*sin((x+o)/len*2.3+1))); g.lineTo(W+20,H) });
+}
+function cloud(x,y,s,c){ at(x,y,s,()=>{ oval(c,0,0,46,24); oval(c,-22,-14,24); oval(c,12,-22,30); oval(c,40,-4,24,18) }) }
+// Calls f(x, i) for every spot, `gap` apart, that is on screen in a layer moving at `par`.
+function along(par,gap,f){ const o=cam*par; for(let i=floor((o-150)/gap);i*gap<o+W+150;i++) f(i*gap-o+rnd(i+par*99)*gap*.6,i) }
+function scene(){
+  const w=WORLDS[world], sky=g.createLinearGradient(0,0,0,G); sky.addColorStop(0,w.sky[0]); sky.addColorStop(1,w.sky[1]);
+  g.fillStyle=sky; g.fillRect(0,0,W,H);
+  const snow=w.name==='snow', beach=w.name==='beach', sx=W*.13, sy=max(80,H*.13);
+  if(snow){
+    for(let i=0;i<50;i++){ g.globalAlpha=.4+.6*abs(sin(clock+i)); oval('#fff',rnd(i)*W,rnd(i+80)*G*.75,1.5+rnd(i+9)*2) } g.globalAlpha=1;
+    oval('#fff6cf',sx,sy,42); oval('#f1dfa0',sx-12,sy-8,8); oval('#f1dfa0',sx+14,sy+12,11);
+  }else{ g.globalAlpha=.35; oval('#fff3a8',sx,sy,64+sin(clock*2)*4); g.globalAlpha=1; oval('#ffdb3d',sx,sy,44) }
+  along(.06,330,(x,i)=>cloud(x,H*.1+rnd(i+5)*H*.14,.8+rnd(i)*.5,snow?'#ffffff3d':'#ffffffd9'));
+  // the rainbow: pale until its stars are caught
+  const r0=min(W*.45,G*.84), bw=min(19,r0*.055);
+  STARS.forEach(([,c],i)=>{
+    const r=r0-i*bw, ring=(k,a)=>{ g.strokeStyle=k; g.lineCap='butt'; g.lineWidth=bw+.6; g.beginPath(); g.arc(W/2,G-10,r,PI,PI+PI*a); g.stroke() };
+    if(mode==='run'){ ring('#ffffff'+(i%2?'50':'38'),1); if(bands[i]) ring(c,bands[i]) } else ring(c+'cc',1);
+  });
+  hills(w.far,.12,beach?26:58,beach?3:24,beach?60:190); hills(w.near,.3,beach?10:26,beach?3:18,beach?44:130);
+  along(.3,250,(x,i)=>at(x,G+4,.8+rnd(i+3)*.35,()=>{
+    if(beach){ line('#a8713a',13,()=>{ g.moveTo(0,0); g.quadraticCurveTo(4,-60,22,-112) }); for(const a of [-2.9,-2.2,-1.2,-.4,.2]) at(22,-114,1,()=>oval('#3fae5a',34,0,36,10),a+sin(clock+i)*.05) }
+    else if(snow){ box('#6b4a3a',-7,-24,14,28); for(const [y,s] of [[-18,46],[-52,37],[-84,27]]){ poly('#2f7f78',-s,y,s,y,0,y-54); poly('#fff',-s*.45,y-30,s*.45,y-30,0,y-55) } }
+    else{ box('#8a5427',-8,-52,16,56,4); oval('#3f9f3a',0,-82,42,40); oval('#5dbb45',-10,-92,28,25); for(const [a,b] of [[-20,-74],[14,-66],[8,-100]]) oval('#ff5f5f',a,b,5) }
+  }));
+  box(w.ground,-5,G-2,W+10,H-G+10); box(w.edge,-5,G-4,W+10,16);
+  along(1,95,(x,i)=>{ const y=G+34+rnd(i+7)*(H-G-46), c=STARS[floor(rnd(i+2)*6)][1];
+    if(beach){ rnd(i)<.5?at(x,y,.55,()=>star(c,17,false),i):fill('#fff0f3',()=>{ g.moveTo(x,y+9); g.arc(x,y,12,PI+.2,-.2) }) }
+    else if(snow) oval('#c4d3fa',x,y,24,5);
+    else{ line('#2f8428',3,()=>{ g.moveTo(x,y+15); g.lineTo(x,y) }); for(let k=0;k<5;k++) oval(c,x+cos(k*TAU/5)*6.5,y+sin(k*TAU/5)*6.5,5); oval('#fff3a8',x,y,4.5) }
+  });
+  if(snow) for(let i=0;i<45;i++) oval('#fff',((rnd(i)*W*1.3-clock*20*(1+rnd(i+1))-cam*.4)%W+W)%W,(rnd(i+50)*H+clock*(40+rnd(i+4)*50))%H,2+rnd(i+6)*3);
+}
+function hand(x,y){
+  const k=calm?0:abs(sin(clock*4)); g.globalAlpha=.8*(1-k); line('#fff',6,()=>g.arc(x,y-34,16+k*30,0,TAU)); g.globalAlpha=1;
+  at(x,y-k*12,1.05,()=>{ const p=(c,o)=>{ box(c,-9-o,-36-o,18+o*2,56+o*2,9+o); box(c,-14-o,-4-o,50+o*2,40+o*2,14+o); at(-14,14,1,()=>box(c,-8-o,-20-o,16+o*2,34+o*2,8+o),-.6) }; p('#2b1a3d',4); p('#ffffff',0) },-.12);
+}
+function draw(){
+  g.setTransform(S*dpr,0,0,S*dpr,0,0); scene();
+  if(mode==='pick'){
+    const s=min(1.25,W/3/215);
+    herd.forEach((u,i)=>{ g.globalAlpha=.18; oval('#000',u.x,G+34,60*s,9*s); g.globalAlpha=1; at(u.x,G+34-u.hop,s*(i===sel&&keys?1.12:1),()=>unicorn(UNICORNS[i],{air:u.hop>4})) });
+  }else{
+    if(castle) at(castle.x-cam,G+4,1,castleArt);
+    if(ob){
+      const x=ob.x-cam;
+      at(x,G+4,1,()=>{ if(ob.hit&&ob.k!=='puddle') g.scale(1+sin(ob.hit*14)*.15*ob.hit,1-sin(ob.hit*14)*.25*ob.hit); THINGS[ob.k].draw() });
+      if(ob.star){ if(ob.lost) ob.up=(ob.up||0)+7; at(x,starY()-(ob.up||0),1,()=>star(STARS[got][1],32),sin(clock*2)*.12) }
+    }
+    g.globalAlpha=max(.06,.2-uni.y/1500); oval('#000',uni.x,G+8,max(24,62-uni.y*.12),8); g.globalAlpha=1;
+    const f=uni.flip; at(uni.x,G+6-uni.y,1,()=>unicorn(UNICORNS[who],{phase:uni.phase,run:min(1,speed/SPEED),air:uni.air,rot:f*f*(3-2*f),squash:uni.squash,happy:!!partyT||uni.flipped}));
+    if(fly){ const e=fly.t, tx=W/2, ty=G-10-min(W*.45,G*.84), x=fly.x+(tx-fly.x)*e, y=fly.y+(ty-fly.y)*e-sin(e*PI)*40; at(x,y,1-e*.4,()=>star(fly.c,32),e*6); if(!calm) bits.push({x,y,vx:0,vy:20,g:0,r:5,c:fly.c,life:1,d:.4,sky:1}) }
+    if(waiting) hand(UX+20,G+76);
+  }
+  for(const b of bits){ g.globalAlpha=min(1,b.life*1.6); oval(b.c,b.x,b.y,b.r) } g.globalAlpha=1;
+  if(fade){ g.globalAlpha=fade*fade; g.fillStyle='#fff'; g.fillRect(0,0,W,H); g.globalAlpha=1 }
+}
+
+// ---------- input ----------
+let keys=false;
+cv.addEventListener('pointerdown',e=>{ e.preventDefault(); wake(); keys=false; if(mode==='pick') pick(min(2,max(0,floor(e.clientX/innerWidth*3)))); else jump() });
+for(const ev of ['pointerup','touchend','click']) addEventListener(ev,wake);
+for(const ev of ['contextmenu','gesturestart','dblclick']) addEventListener(ev,e=>e.preventDefault());
+addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.tagName==='BUTTON'||e.key==='Tab') return;
+  wake();
+  if(mode==='pick'){
+    keys=true;
+    if(e.key==='ArrowLeft') sel=(sel+2)%3; else if(e.key==='ArrowRight') sel=(sel+1)%3; else if(e.key===' '||e.key==='Enter') pick(sel);
+  }else if([' ','Enter','ArrowUp'].includes(e.key)){ if(e.key==='Enter'&&!$('next').hidden) onward(); else jump() }
+});
+$('next').onclick=onward;
+const showMute=()=>$('snd').setAttribute('aria-pressed',muted);
+$('snd').onclick=()=>{ muted=!muted; if(muted) hush(); try{ localStorage.setItem('unicorn-muted',muted?1:0) }catch(e){} showMute(); wake(); tone(523,784,.15,.2) };
+showMute();
+// Go quiet when the tab is hidden or the tablet is locked.
+document.addEventListener('visibilitychange',()=>{ if(!ac) return; if(document.hidden) ac.suspend().catch(()=>{}); else ac.resume().catch(()=>{}) });
+
+let last=0;
+requestAnimationFrame(function frame(now){ const dt=min(.04,(now-last)/1000||0); last=now; step(dt); draw(); requestAnimationFrame(frame) });
+}
+</script>
+</body>
+</html>
